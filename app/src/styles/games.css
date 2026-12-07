@@ -336,6 +336,12 @@
   text-align: right;
 }
 
+.ga-rank__art,
+.ga-day__art,
+.ga-sheet__art {
+  overflow: hidden;
+}
+
 .ga-rank__art {
   width: 64px;
   border-radius: var(--radius-xs);
@@ -655,13 +661,13 @@
 
 .ga-sheet__facts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: var(--space-sm);
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: var(--space-xs);
   margin: 0;
 }
 
 .ga-sheet__facts > div {
-  padding: var(--space-sm) var(--space-md);
+  padding: var(--space-sm);
   border-radius: var(--radius-md);
   background: var(--sunken);
 }
@@ -678,10 +684,18 @@
 }
 
 .ga-sheet__link {
+  display: flex;
+  flex-direction: column;
   color: inherit;
   text-decoration: underline;
   text-decoration-color: var(--line-strong, var(--line));
   text-underline-offset: 3px;
+}
+
+.ga-sheet__when {
+  color: var(--ink-3);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-regular);
 }
 
 .ga-sheet__sub {

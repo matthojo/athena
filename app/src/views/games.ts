@@ -119,6 +119,9 @@ function bigTime(g: GamesData): HTMLElement[] {
   return [said, h("span", { class: "ga-big" }, big(String(hrs)), unit("h"), ...(rest ? [big(String(rest)), unit("m")] : []))];
 }
 
+/** An average, to the nearest five minutes: it's "about", so it shouldn't look exact. */
+const roughly = (minutes: number) => duration(Math.max(5, Math.round(minutes / 5) * 5));
+
 function heroLine(g: GamesData): string {
   if (!g.days) {
     if (g.period.kind === "week") return "Nothing played this week yet.";
@@ -127,15 +130,17 @@ function heroLine(g: GamesData): string {
   }
   const top = g.top_games[0];
   const gamesWord = `${num(g.games)} ${g.games === 1 ? "game" : "games"}`;
-  const onDays = g.span_days && g.period.kind !== "year" ? `on ${num(g.days)} of ${days(g.span_days)}` : `on ${days(g.days)}`;
+  const span = g.span_days && g.period.kind !== "year" ? g.span_days : null;
+  const onDays = span === 1 ? "today" : span && g.days === span ? "every day so far" : span ? `on ${num(g.days)} of ${days(span)}` : `on ${days(g.days)}`;
   const parts: string[] = [`${gamesWord} ${onDays}${top && g.games > 1 ? `, mostly ${top.title}` : ""}.`];
-  // Hours a day and a week, from the days with a time.
-  if (g.timed && g.per_day >= 1) {
-    // A week's worth only once there's more than a fortnight to average over.
-    const week = g.per_week !== null && g.per_week >= 1 && (g.span_days === null || g.span_days > 14) ? `About ${duration(g.per_week)} a week, ` : "About ";
-    parts.push(`${week}${duration(g.per_day)} on a day you played.`);
+  // Hours a day and a week, from the days with a time; a week's worth once there's more than a fortnight to average.
+  const timedDays = g.per_day >= 1 ? Math.round(g.minutes / g.per_day) : 0;
+  if (g.timed && timedDays >= 2) {
+    const week = g.per_week !== null && g.per_week >= 1 && (g.span_days === null || g.span_days > 14) ? `About ${roughly(g.per_week)} a week, ` : "About ";
+    parts.push(`${week}${roughly(g.per_day)} on a day you played.`);
   }
-  if (g.new_count) parts.push(`${g.new_count === 1 ? "One was" : `${num(g.new_count)} were`} new to you.`);
+  if (g.new_count && g.games > 1) parts.push(`${g.new_count === g.games ? (g.games === 2 ? "Both were" : "All were") : g.new_count === 1 ? "One was" : `${num(g.new_count)} of them were`} new to you.`);
+  else if (g.new_count) parts.push("It's new to you.");
   return parts.join(" ");
 }
 
@@ -158,7 +163,7 @@ function featureCard(g: GamesData, open: (title: string) => void): HTMLElement |
   if (!top) return null;
   const share = g.games > 1 && g.timed && top.timed && g.minutes ? pct(top.minutes, g.minutes) : 0;
   const last = when(top.last, g.today);
-  const meta = [top.platforms.join(" and "), g.timed && top.timed ? `on ${days(top.days)}` : null, `last played ${/^(Today|Yesterday)$/.test(last) ? last.toLowerCase() : last}`].filter(Boolean).join(" · ");
+  const meta = [top.platforms.join(" and "), g.timed && top.timed && top.days > 1 ? `on ${days(top.days)}` : null, `last played ${/^(Today|Yesterday)$/.test(last) ? last.toLowerCase() : last}`].filter(Boolean).join(" · ");
   const b = h(
     "button",
     { class: "ga-feature", type: "button", "aria-label": `Most played: ${top.title}, ${spokenTimeOrDays(top)}${share ? `, ${share}% of your time` : ""}. Open` },
@@ -284,7 +289,6 @@ function gamesCard(g: GamesData, open: (title: string) => void): HTMLElement | n
 const SERIES = 5;
 
 function platformLine(ps: PlatformStat[], timed: boolean, total: number): string {
-  if (ps.length === 1) return `All on ${ps[0].name}.`;
   const top = ps[0];
   if (!timed) return `Most days on ${top.name}.`;
   const share = pct(top.minutes, total);
@@ -293,7 +297,8 @@ function platformLine(ps: PlatformStat[], timed: boolean, total: number): string
 
 function platformsCard(g: GamesData): HTMLElement | null {
   const ps = g.platforms;
-  if (!ps.length) return null;
+  // One platform says nothing a game's own line doesn't.
+  if (ps.length < 2) return null;
   const total = ps.reduce((s, p) => s + p.minutes, 0);
   const timed = g.timed && total > 0;
   const size = (p: PlatformStat) => (timed ? p.minutes : p.days);
@@ -309,7 +314,7 @@ function platformsCard(g: GamesData): HTMLElement | null {
     { class: "house-card ga-card ga-card--platforms", "aria-labelledby": "ga-platforms" },
     h("h2", { class: "house-card__title", id: "ga-platforms" }, "Platforms"),
     h("p", { class: "house-card__take" }, platformLine(ps, timed, total)),
-    ps.length > 1 ? bar : null,
+    bar,
     h(
       "ul",
       { class: "ga-platforms", role: "list" },
@@ -392,7 +397,7 @@ function gameBody(d: GameDetail, today: string): HTMLElement {
       { class: "ga-sheet__facts" },
       h("div", {}, h("dt", {}, "First played"), h("dd", {}, dayMonth(d.first, true))),
       h("div", {}, h("dt", {}, "Last played"), h("dd", {}, lastWord === "Today" || lastWord === "Yesterday" ? lastWord : dayMonth(d.last, true))),
-      d.best ? h("div", {}, h("dt", {}, "Longest day"), h("dd", {}, h("a", { href: dayHref(d.best.date), class: "ga-sheet__link" }, `${duration(d.best.minutes)}, ${dayMonth(d.best.date, d.best.date.slice(0, 4) !== today.slice(0, 4))}`))) : null
+      d.best ? h("div", {}, h("dt", {}, "Longest day"), h("dd", {}, h("a", { href: dayHref(d.best.date), class: "ga-sheet__link", "aria-label": `${spokenDuration(d.best.minutes)} on ${dayMonth(d.best.date, true)}. Open the day` }, duration(d.best.minutes), h("span", { class: "ga-sheet__when" }, dayMonth(d.best.date, d.best.date.slice(0, 4) !== today.slice(0, 4)))))) : null
     ),
     d.points.length > 1 ? h("div", { class: "ga-sheet__chart" }, h("h3", { class: "ga-sheet__sub" }, unitWord), timelineChart(d.unit, d.points, `${unitWord} for ${d.title}`, false, timed, { height: 132 })) : null,
     d.platforms.length > 1
@@ -430,14 +435,14 @@ function emptyState(): HTMLElement {
     { class: "life-empty ga-empty" },
     h("span", { class: "ga-empty__icon" }, ico(icons.game, "ga-ico ga-ico--lg")),
     h("p", { class: "life-empty__title" }, "No games yet"),
-    h("p", { class: "life-empty__text" }, "Connect a games account in Sources. Athena then shows how long you play, which games and on which platform."),
+    h("p", { class: "life-empty__text" }, "Connect a games account in Sources to see how long you play and what you play most."),
     h("a", { class: "btn btn--soft btn--sm", href: "#/settings/sources?add=entertainment" }, icons.plug(), "Open Sources")
   );
 }
 
 function quietState(g: GamesData): HTMLElement {
   const word = g.period.kind === "week" ? "this week" : g.period.kind === "month" ? "this month" : "this year";
-  return h("div", { class: "life-empty ga-empty ga-quiet" }, h("span", { class: "ga-empty__icon" }, ico(icons.game, "ga-ico ga-ico--lg")), h("p", { class: "life-empty__title" }, `Nothing played ${word}`), h("p", { class: "life-empty__text" }, g.previous?.minutes ? `Last time it was ${duration(g.previous.minutes)}. Try a longer period to see more.` : "Try a longer period to see more."));
+  return h("div", { class: "life-empty ga-empty ga-quiet" }, h("span", { class: "ga-empty__icon" }, ico(icons.game, "ga-ico ga-ico--lg")), h("p", { class: "life-empty__title" }, `Nothing played ${word}`), h("p", { class: "life-empty__text" }, g.previous?.minutes ? `${g.period.kind === "month" ? `By this day in ${g.previous.label}` : `By ${g.previous.label === "last week" ? "this point last week" : g.previous.label}`}, you'd played ${duration(g.previous.minutes)}. Try a longer period to see more.` : "Try a longer period to see more."));
 }
 
 function skeleton(): HTMLElement {

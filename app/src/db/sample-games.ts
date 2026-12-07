@@ -22,6 +22,11 @@ export function setSampleGamesToday(date: string | null): void {
   fixedToday = date;
 }
 const today = () => fixedToday ?? localToday();
+let empty = false;
+/** For the screenshot mocks: no games at all, so the page shows its empty state. */
+export function setSampleGamesEmpty(on: boolean): void {
+  empty = on;
+}
 function addDays(date: string, n: number): string {
   const d = new Date(`${date}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
@@ -134,7 +139,7 @@ function rows(): GameRow[] {
 }
 
 export async function sampleGames(period: string): Promise<GamesData> {
-  return buildGames(rows(), period, today(), { nameOf });
+  return buildGames(empty ? [] : rows(), period, today(), { nameOf });
 }
 
 export async function sampleGame(title: string): Promise<GameDetail | null> {

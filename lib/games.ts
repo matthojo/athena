@@ -243,7 +243,7 @@ export function timelineTakeaway(t: Omit<GamesTimeline, "takeaway">, p: GamesPer
   // Within a week the weekday says it; within one year the month does.
   const name = t.unit === "day" ? (p.kind === "week" ? weekday(best.from) : `${weekday(best.from)} ${shortDay(best.from)}`) : t.unit === "month" && p.kind !== "all" ? monthWord(best.from) : bucketLabel(t.unit, best.from, true);
   if (played.length === 1) return t.unit === "day" ? `You only played on ${name}.` : `You only played in ${name}.`;
-  if (!timed) return t.unit === "day" ? `You played on ${n(played.length)} days.` : `${name} had the most days of play, ${n(best.days)}.`;
+  if (!timed) return t.unit === "day" ? `You played on ${n(played.length)} days.` : `You played most often in ${name}, on ${n(best.days)} days.`;
   if (t.unit === "day") return `Your longest day was ${name}, at ${duration(best.minutes)}.`;
   return `${name} was your biggest ${t.unit}, at ${duration(best.minutes)}.`;
 }
