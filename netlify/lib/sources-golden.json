@@ -1602,6 +1602,33 @@
    "help": "Put your profile address in URL. For Token, get a key at steamcommunity.com/dev/apikey (any domain name works). Steam shows nothing for a private profile, even to your own key, so set Game details to Public in your Steam privacy settings."
   },
   {
+   "id": "retroachievements",
+   "label": "RetroAchievements",
+   "tagline": "The retro games you played, and for how long",
+   "icon": "game",
+   "category": "entertainment",
+   "url": "",
+   "urlHint": "Your RetroAchievements username",
+   "address": {
+    "section": "Your RetroAchievements",
+    "label": "Username",
+    "missing": "Add your RetroAchievements username.",
+    "text": true
+   },
+   "auth": "token",
+   "scope": "",
+   "readTools": [
+    "recently_played",
+    "played_games"
+   ],
+   "recipes": [
+    "life-log",
+    "plays-watches",
+    "custom"
+   ],
+   "help": "Type the username you sign in to RetroAchievements with. For the key, open Settings on retroachievements.org and copy your web API key: it's free and only lets Athena read. Athena reads which games you played and for how long, never your achievements."
+  },
+  {
    "id": "icloud-calendar",
    "label": "iCloud Calendar",
    "tagline": "Events, attendees and notes",
@@ -4355,6 +4382,32 @@
    ],
    "backfill": null,
    "recent": "steam"
+  },
+  {
+   "provider": "retroachievements",
+   "auth_type": "token",
+   "google_route": null,
+   "adapter": "retroachievements",
+   "directApi": true,
+   "tools": [
+    "recently_played",
+    "played_games"
+   ],
+   "backfill": null,
+   "recent": "retroachievements"
+  },
+  {
+   "provider": "retroachievements",
+   "auth_type": "token",
+   "google_route": "mcp",
+   "adapter": "retroachievements",
+   "directApi": true,
+   "tools": [
+    "recently_played",
+    "played_games"
+   ],
+   "backfill": null,
+   "recent": "retroachievements"
   },
   {
    "provider": "icloud-calendar",
