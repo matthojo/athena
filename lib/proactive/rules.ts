@@ -10,6 +10,7 @@ import { dueSoon } from "./due";
 import { shortNightUnder } from "../briefing-writer";
 import { NO_DRIVE_TIME, type InputEvent, type Nudge, type NudgeAction, type CoreRuleId, type ProactiveInput, type RuleId, type SentThread, type TravelMode } from "./types";
 import { clip, clock, dayMonth, duration, firstNameOf, hhmm, names, numberWord, onDay, weekdayOf } from "./words";
+import { signInSoon } from "./sign-in";
 
 const MIN = 60_000;
 const at = (iso: string) => Date.parse(iso);
@@ -474,5 +475,6 @@ export function allNudges(input: ProactiveInput, opts: { replyDays: number; live
     flow: () => [],
   };
   // Due soon isn't one switch: the gate checks each renewal's own (its source's, or "Renewals you added").
-  return (Object.entries(byRule) as Array<[RuleId, () => Nudge[]]>).flatMap(([rule, f]) => (opts.live && rule !== "due_soon" && !opts.live(rule) ? [] : f()));
+  // App sign-in reminders speak under each source's own switch, checked in the gate like Due soon's.
+  return [...(Object.entries(byRule) as Array<[RuleId, () => Nudge[]]>).flatMap(([rule, f]) => (opts.live && rule !== "due_soon" && !opts.live(rule) ? [] : f())), ...signInSoon(input)];
 }

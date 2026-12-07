@@ -24,6 +24,8 @@ import { inWorkingHours, type ProactivePrefs } from "./gate";
 import { loadCarState } from "../car-store";
 import { carDueKinds } from "../car";
 import { listRenewals } from "../memory";
+import { listConnectors } from "../connectors";
+import type { SignInInput } from "./sign-in";
 
 const HOUR = 3_600_000;
 const readable = (s: string | null | undefined): s is string => !!s && !isEncryptedPlaceholder(s);
@@ -209,10 +211,13 @@ export async function loadProactiveInput(o: LoadOptions): Promise<ProactiveInput
 
   // Life admin renewals for Due soon: each one's switch is checked in the gate.
   const dues = await loadDues(today).catch(() => []);
+  // App sign-ins that end soon: each one's switch is checked in the gate too.
+  const signIns = await loadSignIns().catch(() => []);
 
   return {
     ...(tonight ? { tonight } : {}),
     ...(dues.length ? { dues } : {}),
+    ...(signIns.length ? { signIns } : {}),
     now,
     tz,
     today,
@@ -247,4 +252,9 @@ async function loadDues(today: string): Promise<DueInput[]> {
   return renewals
     .filter((r) => r.days_until >= 0 && r.asset.notify !== false && r.asset.renews_on && readable(r.asset.name))
     .map(({ asset: a }) => ({ asset_id: a.id, name: a.name, renews_on: a.renews_on!, remind: a.remind_days_before, source: a.source_id ?? null, ...(cars.get(a.id) ?? {}) }));
+}
+
+/** Accounts signed in with App sign-in whose end is known (lib/sources/app-sign-in.ts): dates only, never a token. */
+async function loadSignIns(): Promise<SignInInput[]> {
+  return (await listConnectors()).filter((c) => c.sign_in_ends && c.status === "connected").map((c) => ({ connector_id: c.id, name: c.name, provider: c.provider, ends: c.sign_in_ends! }));
 }

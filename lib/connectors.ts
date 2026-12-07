@@ -18,6 +18,7 @@ import { AthenaInputError, database, getOwnerTimeZone, lookupIndexes, matchKey, 
 import { DataBoxError, openStrict, sealText } from "./data-box";
 import { hasRules, readRules, type MailRules } from "./mail-rules";
 import type { WritePolicies } from "./capabilities/writes";
+import { asAppSignIn } from "./sources/app-sign-in";
 import { createHash, randomUUID } from "node:crypto";
 import { provenanceFill, provenanceValues, type Provenance } from "./provenance";
 import { isCustomServer, OAUTH_GRANTS, OAUTH_TOKEN_AUTH, presetFor, type ConnectorAuthType, type ConnectorOAuthSettings, type RecipeId, type ToolAccess } from "./connector-presets";
@@ -88,6 +89,8 @@ export interface Connector {
   has_token: boolean;
   has_own_client: boolean;
   has_client_secret: boolean;
+  /** App sign-in (lib/sources/app-sign-in.ts): when the sign-in runs out, if the service or its manifest says. */
+  sign_in_ends?: string;
   created_at: string;
   updated_at: string;
 }
@@ -274,7 +277,14 @@ function present(row: ConnectorRow): Connector {
     has_token: !!secrets?.token,
     has_own_client: !!secrets?.ownClient?.client_id,
     has_client_secret: !!secrets?.ownClient?.client_secret,
+    ...appSignInEnds(secrets?.tokens),
   };
+}
+
+/** An App sign-in's end (lib/sources/app-sign-in.ts), when it's known: a date, not a secret. */
+function appSignInEnds(tokens: unknown): Pick<Connector, "sign_in_ends"> {
+  const ends = asAppSignIn(tokens)?.sign_in_ends_at;
+  return ends ? { sign_in_ends: new Date(ends).toISOString() } : {};
 }
 
 /** Only https endpoints (plus localhost under `netlify dev`). */

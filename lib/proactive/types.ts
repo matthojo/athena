@@ -121,6 +121,8 @@ export interface ProactiveInput {
   closed: Set<string>;
   /** Life admin renewals with a date in the next while, for Due soon (due.ts). Never a registration. */
   dues?: DueInput[];
+  /** Accounts signed in with App sign-in whose end is known, for the week-before reminder (sign-in.ts). */
+  signIns?: import("./sign-in").SignInInput[];
   /** Something to watch tonight: whether the evening is clear, and picks from the owner's own list (lib/watch-tonight.ts). */
   tonight?: { free: boolean; picks: import("../watch-tonight").WatchPick[] };
 }

@@ -11,10 +11,12 @@
  * Built only with h() and text nodes.
  */
 
+import "../styles/app-sign-in.css";
 import { h } from "../lib/dom";
 import { icons } from "./icons";
 import { ownClientName, type ConnectorPreset } from "#lib/connector-presets";
-import type { SetupGuideMeta } from "#lib/sources/types";
+import type { AppSignInMeta, SetupGuideMeta } from "#lib/sources/types";
+import { lastsWords, REMIND_DAYS } from "#lib/sources/app-sign-in";
 import { sourceOf } from "./account-panels";
 
 export interface SetupStep {
@@ -93,6 +95,42 @@ function fromPreset(preset: ConnectorPreset, fields: HTMLElement, redirect?: str
     heads_up: s.heads_up,
     steps: [...s.steps.map((x) => ({ title: x.title, sub: x.sub, open: x.open, copy: x.copyRedirect ? redirect : undefined })), { title: s.paste.title, sub: s.paste.sub, fields }],
   };
+}
+
+/** A source that signs in with a code from its website (lib/sources/app-sign-in.ts), or null. */
+export function appSignInOf(presetId: string): AppSignInMeta | null {
+  return sourceOf(presetId)?.appSignIn ?? null;
+}
+
+/** How to get the code, with the paste box in its step (or a last "Paste it here"). Null for any other source. */
+export function appSignInGuide(preset: ConnectorPreset, field: HTMLElement): SetupGuide | null {
+  const a = appSignInOf(preset.id);
+  if (!a) return null;
+  const f = () => field;
+  return fromGuide({ steps: a.steps }, { id: f, secret: f, both: f, key: f });
+}
+
+/** The "App sign-in" badge. */
+export const appSignInBadge = (): HTMLElement => h("span", { class: "badge app-sign-in__badge" }, icons.key(), "App sign-in");
+
+/** "Lasts about 2 months. Athena reminds you a week before." Null when the service doesn't say. */
+export function lastsLine(a: AppSignInMeta): string | null {
+  return a.lastsDays ? `Lasts about ${lastsWords(a.lastsDays)}. Athena reminds you ${REMIND_DAYS === 7 ? "a week" : `${REMIND_DAYS} days`} before.` : null;
+}
+
+/**
+ * What App sign-in means, where the owner meets it (connecting, and the account's page): the badge, the source's one
+ * sentence on what they take on, and how long a sign-in lasts. `until` replaces the last line with the account's own.
+ */
+export function appSignInNote(a: AppSignInMeta, until?: HTMLElement | null): HTMLElement {
+  const lasts = until === undefined ? lastsLine(a) : null;
+  return h(
+    "div",
+    { class: "app-sign-in" },
+    appSignInBadge(),
+    h("p", { class: "app-sign-in__owner" }, a.owner),
+    until ?? (lasts ? h("p", { class: "app-sign-in__lasts" }, icons.clock(), h("span", {}, lasts)) : null)
+  );
 }
 
 /** How a service's keys start, so a wrong paste is caught before it's sent. */

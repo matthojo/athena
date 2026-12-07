@@ -1,0 +1,61 @@
+/*
+ * App sign-in (lib/sources/app-sign-in.ts): the badge and the note that says what the owner takes on
+ * (components/setup-steps.ts appSignInNote), on the connect form and the account's page.
+ */
+
+.app-sign-in {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-xs);
+  padding: var(--space-sm) var(--space-md) var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--sunken);
+}
+
+.app-sign-in__badge {
+  gap: var(--space-3xs);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.app-sign-in__badge svg {
+  width: 12px;
+  height: 12px;
+  color: var(--ink-2);
+}
+
+.app-sign-in__owner {
+  font-size: var(--text-small);
+  line-height: var(--leading-body);
+  color: var(--ink);
+  text-wrap: pretty;
+}
+
+.app-sign-in__lasts {
+  display: flex;
+  gap: var(--space-xs);
+  font-size: var(--text-small);
+  line-height: var(--leading-body);
+  color: var(--ink-2);
+}
+
+.app-sign-in__lasts svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: var(--space-3xs);
+}
+
+/* The steps to sign in again, opened in place on the account's page. */
+.app-sign-in__fix {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  width: 100%;
+}
+
+.app-sign-in + .acct-fold__row {
+  margin-top: var(--space-2xs);
+}
