@@ -78,8 +78,6 @@ export async function xboxRequest<T>(
 
 // ---------- Microsoft's sign-in ----------
 
-const FIX_APP = "In the Entra admin centre, open your Athena app, then Authentication, and make sure it accepts personal Microsoft accounts. Then sign in again.";
-
 /** What the owner should do when Microsoft's sign-in refuses, by Entra's AADSTS code. */
 function signInRefused(status: number, body: unknown): LifeApiError {
   const b = (body && typeof body === "object" ? body : {}) as { error?: unknown; error_description?: unknown; error_codes?: unknown };
@@ -88,9 +86,9 @@ function signInRefused(status: number, body: unknown): LifeApiError {
   const codes = Array.isArray(b.error_codes) ? b.error_codes : [];
   const aadsts = typeof codes[0] === "number" ? codes[0] : Number(/AADSTS(\d+)/.exec(description)?.[1]) || 0;
   if (status === 429 || status >= 500) return new LifeApiError("xbox", status >= 500 ? status : 429, "Microsoft is having trouble right now. Try again in a few minutes.");
-  if (aadsts === 7000222) return new LifeApiError("xbox", 401, "Your Microsoft app's secret has expired. Make a new one in the Entra admin centre, paste it under Edit, then sign in again.", true);
+  if (aadsts === 7000222) return new LifeApiError("xbox", 401, "The client secret has expired. Make a new one in the Entra admin centre, paste it under Edit, then sign in again.", true);
   if (aadsts === 700016) return new LifeApiError("xbox", 401, "Microsoft can't find an app with that client ID. Check it under Edit, then sign in again.", true);
-  if ([50194, 700054, 70000, 70011, 9002331].includes(aadsts)) return new LifeApiError("xbox", 401, `Your Microsoft app doesn't take personal accounts, which Xbox needs. ${FIX_APP}`, true);
+  if ([50194, 700054, 70000, 70011, 9002331].includes(aadsts)) return new LifeApiError("xbox", 401, "Your Microsoft app only accepts accounts from its own organisation, and Xbox needs a personal account. In the Entra admin centre, set it to accept personal Microsoft accounts too, then sign in again.", true);
   if (code === "invalid_client" || code === "unauthorized_client" || aadsts === 7000215) return new LifeApiError("xbox", 401, "Microsoft refused Athena's app. Check the client ID and secret under Edit, then sign in again.", true);
   return new LifeApiError("xbox", 401, "Sign in again", true);
 }
@@ -166,7 +164,7 @@ export async function exchangeXboxCode(input: { code: string; redirectUri: strin
     redirect_uri: input.redirectUri,
     code_verifier: input.verifier,
   });
-  if (!tokens.refresh_token) throw new LifeApiError("xbox", 401, "Microsoft gave Athena no way to stay signed in. Sign in again.", true);
+  if (!tokens.refresh_token) throw new LifeApiError("xbox", 401, "Microsoft didn't let Athena stay signed in. Sign in again.", true);
   await xboxTokens(tokens.access_token!);
   return { ...tokens, obtained_at: Date.now() };
 }
@@ -183,7 +181,7 @@ export interface XboxIdentity {
 /** XSTS's refusals (XErr), in words the owner can act on. */
 const XERR: Record<number, string> = {
   2148916227: "Xbox has suspended this account, so Athena can't read it.",
-  2148916229: "Family settings on this account stop it signing in to other apps. A parent can allow it at account.microsoft.com/family.",
+  2148916229: "Family settings on this account stop it signing in to other apps. An adult in the family can allow it at account.microsoft.com/family.",
   2148916233: "This Microsoft account has no Xbox profile. Sign in at xbox.com once to make one, or sign in here with the account your gamertag is on.",
   2148916234: "Xbox needs you to accept its terms first. Sign in at xbox.com, accept them, then sign in here again.",
   2148916235: "Xbox isn't available in this account's country, so Athena can't read it.",

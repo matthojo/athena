@@ -1622,7 +1622,7 @@
     "plays-watches",
     "custom"
    ],
-   "help": "Sign in with the Microsoft account your gamertag is on. Athena reads which games you played and for how long, on console, PC and cloud. It never reads achievements, friends or messages. It uses your Microsoft app, the same one as Outlook. Microsoft has no official way to do this, so Athena reads what the Xbox app reads, and that could stop working if Microsoft changes it."
+   "help": "Sign in with the Microsoft account your gamertag is on. Athena reads which games you played and for how long, on console, PC and cloud, and never your achievements, friends or messages. One Microsoft app covers Outlook and Xbox. Microsoft offers no official way to read play time, so Athena reads what the Xbox app reads. If Microsoft changes that, this could stop working."
   },
   {
    "id": "icloud-calendar",

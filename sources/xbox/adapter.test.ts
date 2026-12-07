@@ -82,8 +82,8 @@ test("preset: Xbox sits in Entertainment, reuses the Microsoft setup, and asks o
   assert.equal(p.category, "entertainment");
   assert.equal(p.ownClientLabel, "Microsoft");
   assert.equal(manifest.scope, XBOX_SCOPE);
-  assert.match(p.help, /could stop working if Microsoft changes it/);
-  assert.match(p.help, /never reads achievements/);
+  assert.match(p.help, /If Microsoft changes that, this could stop working/);
+  assert.match(p.help, /never your achievements/);
   for (const t of xboxAdapter.tools(connector())) assert.equal(classifyTool("xbox", t.name, t.annotations), "read");
   assert.equal(directFor(connector()), xboxAdapter);
 });
@@ -118,7 +118,7 @@ test("sign-in: an app that doesn't take personal accounts says how to fix it", a
   routes = [on("login.microsoftonline.com", "/consumers/oauth2/v2.0/token", { error: "unauthorized_client", error_description: "AADSTS700054: The app isn't configured for personal accounts.", error_codes: [700054] }, 400)];
   const e = await exchangeXboxCode({ code: "c", redirectUri: "https://athena.example.com/cb", verifier: "v", client: { client_id: "app-id" } }).catch((x) => x);
   assert.equal(directFailure(e)?.status, "needs_auth");
-  assert.match(directFailure(e)!.detail, /doesn't take personal accounts/);
+  assert.match(directFailure(e)!.detail, /only accepts accounts from its own organisation, and Xbox needs a personal account/);
 });
 
 test("tools: games only, most recent first, with minutes and hours played and a store link", async () => {
