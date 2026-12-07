@@ -1604,11 +1604,11 @@
   {
    "id": "retroachievements",
    "label": "RetroAchievements",
-   "tagline": "The retro games you played, and for how long",
+   "tagline": "Retro games you played, and for how long",
    "icon": "game",
    "category": "entertainment",
    "url": "",
-   "urlHint": "Your RetroAchievements username",
+   "urlHint": "Your username",
    "address": {
     "section": "Your RetroAchievements",
     "label": "Username",
@@ -1626,7 +1626,7 @@
     "plays-watches",
     "custom"
    ],
-   "help": "Type the username you sign in to RetroAchievements with. For the key, open Settings on retroachievements.org and copy your web API key: it's free and only lets Athena read. Athena reads which games you played and for how long, never your achievements."
+   "help": "The name you sign in with. Athena reads which games you played and for how long. It doesn't read your achievements."
   },
   {
    "id": "icloud-calendar",

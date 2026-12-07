@@ -64,7 +64,7 @@ export function raUsername(address: string): string {
 
 function refused(status: number): LifeApiError {
   if (status === 401 || status === 403) return new LifeApiError("retroachievements", 401, "RetroAchievements didn't accept the key. Copy it again from Settings on retroachievements.org, then paste it under Edit.", true);
-  if (status === 404 || status === 422) return new LifeApiError("retroachievements", 404, "RetroAchievements can't find that username. Check the spelling under Edit.", true);
+  if (status === 404 || status === 422) return new LifeApiError("retroachievements", 404, "RetroAchievements can't find that username. Remove this account and add it again with the name you sign in with.", true);
   if (status === 429) return new LifeApiError("retroachievements", 429, "RetroAchievements is limiting how often Athena can ask right now. Try again in a few minutes.");
   if (status >= 500) return new LifeApiError("retroachievements", 503, "RetroAchievements is having trouble right now. Try again in a few minutes.");
   return new LifeApiError("retroachievements", status, `RetroAchievements refused that (${status})`);
@@ -243,7 +243,7 @@ export async function openRetroAchievements(connector: Connector, secrets: Conne
     });
   };
   const [profile, zone] = await Promise.all([get<{ User?: string; ULID?: string }>("API_GetUserProfile.php", { u: username }), tz ? Promise.resolve(tz) : ownerZone()]);
-  if (!profile?.User) throw new LifeApiError("retroachievements", 404, "RetroAchievements can't find that username. Check the spelling under Edit.", true);
+  if (!profile?.User) throw new LifeApiError("retroachievements", 404, "RetroAchievements can't find that username. Remove this account and add it again with the name you sign in with.", true);
   return account("retroachievements", RA_TOOLS, { get, user: profile.ULID || profile.User, tz: zone });
 }
 

@@ -11,7 +11,7 @@ export const RA_HOSTS = ["retroachievements.org", "www.retroachievements.org"];
 export default defineSource({
   id: "retroachievements",
   label: "RetroAchievements",
-  tagline: "The retro games you played, and for how long",
+  tagline: "Retro games you played, and for how long",
   icon: "game",
   category: "entertainment",
   order: 574,
@@ -26,7 +26,7 @@ export default defineSource({
     noteHosts: /(^|\.)retroachievements\.org$/,
   },
   url: "",
-  urlHint: "Your RetroAchievements username",
+  urlHint: "Your username",
   address: { section: "Your RetroAchievements", label: "Username", missing: "Add your RetroAchievements username.", text: true },
   auth: "token",
   connections: [{ id: "key", auth: "token", via: "direct", provides: ["plays"] }],
@@ -36,6 +36,6 @@ export default defineSource({
   recipes: ["life-log", "plays-watches", "custom"],
   ask: { tools: ["recently_played", "played_games"], kind: "game", item: () => "game" },
   activity: "the retro games you played",
-  help: "Type the username you sign in to RetroAchievements with. For the key, open Settings on retroachievements.org and copy your web API key: it's free and only lets Athena read. Athena reads which games you played and for how long, never your achievements.",
+  help: "The name you sign in with. Athena reads which games you played and for how long. It doesn't read your achievements.",
   app: { keyGuide: { steps: [{ title: "Copy your web API key", sub: "Sign in, open Settings and find Keys. It's free.", open: "https://retroachievements.org/settings" }] } },
 });

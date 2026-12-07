@@ -66,7 +66,7 @@ test("presets: RetroAchievements sits in Entertainment, asks for a username, and
   assert.equal(p.category, "entertainment");
   assert.equal(p.icon, "game");
   assert.equal(p.address?.label, "Username");
-  assert.match(p.help, /never your achievements/);
+  assert.match(p.help, /doesn't read your achievements/);
   for (const t of raAdapter.tools(connector())) assert.equal(classifyTool("retroachievements", t.name, t.annotations), "read");
   assert.equal(directFor(connector()), raAdapter);
 });
