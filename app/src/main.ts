@@ -105,6 +105,8 @@ const chunks = {
   reading: chunk(() => import("./views/reading")),
   // Music (with styles/music.css): top artists and albums, the timeline, recent days.
   music: chunk(() => import("./views/music")),
+  // Games (with styles/games.css): time played, top games, platforms, recent days.
+  games: chunk(() => import("./views/games")),
   // Work (with styles/work.css): what you closed, merged and reviewed, from the work sync.
   work: chunk(() => import("./views/work")),
   // Saved (with styles/saved.css): links, images, quotes and the share target's landing.
@@ -408,6 +410,8 @@ function mountShell() {
       current = lazyView(chunks.money, ({ renderMoney }) => renderMoney({ go: (view) => go(view) }));
     } else if (route.view === "music") {
       current = lazyView(chunks.music, ({ renderMusic }) => renderMusic({ go: (view) => go(view) }));
+    } else if (route.view === "games") {
+      current = lazyView(chunks.games, ({ renderGames }) => renderGames({ go: (view) => go(view) }));
     } else if (route.view === "work") {
       current = lazyView(chunks.work, ({ renderWork }) => renderWork({ go: (view) => go(view) }));
     } else if (route.view === "house") {

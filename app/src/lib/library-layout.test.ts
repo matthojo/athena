@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIBRARY_LAYOUT, groupOf, segmentItems, withKinds, type LibraryItem } from "./library-layout";
 
-const ALL_SECTIONS = ["notes", "saved", "reading", "music", "recipes", "people", "places", "organisations", "events", "trips", "house", "money", "purchases", "admin", "health", "habits", "goals", "work", "community", "graph", "archived", "settings"];
+const ALL_SECTIONS = ["notes", "saved", "reading", "music", "games", "recipes", "people", "places", "organisations", "events", "trips", "house", "money", "purchases", "admin", "health", "habits", "goals", "work", "community", "graph", "archived", "settings"];
 
 test("every section appears exactly once", () => {
   const views = LIBRARY_LAYOUT.flatMap((g) => g.items.map((i) => i.view));
@@ -14,7 +14,8 @@ test("every section appears exactly once", () => {
 });
 
 test("groups are small enough for one segmented row on a phone", () => {
-  for (const g of LIBRARY_LAYOUT) assert.ok(g.items.length <= 5, `${g.id} has ${g.items.length}`);
+  // Notes and collections holds six (Games beside Music); its row scrolls, with a fade at the edge.
+  for (const g of LIBRARY_LAYOUT) assert.ok(g.items.length <= (g.id === "notes" ? 6 : 5), `${g.id} has ${g.items.length}`);
 });
 
 test("House leads Home and money", () => {
@@ -77,11 +78,12 @@ test("every Library section still opens at its own address", async () => {
   }
 });
 
-test("Music sits after Watch & read in Notes and collections, with its own icon", () => {
+test("Music sits after Watch & read in Notes and collections, Games beside it, each with its own icon", () => {
   assert.deepEqual(
     LIBRARY_LAYOUT.find((g) => g.id === "notes")?.items.map((i) => i.view),
-    ["notes", "saved", "reading", "music", "recipes"]
+    ["notes", "saved", "reading", "music", "games", "recipes"]
   );
+  assert.equal(LIBRARY_LAYOUT.flatMap((g) => g.items).find((i) => i.view === "games")?.icon, "game");
   const music = LIBRARY_LAYOUT.flatMap((g) => g.items).find((i) => i.view === "music");
   assert.equal(music?.icon, "music");
   assert.equal(LIBRARY_LAYOUT.flatMap((g) => g.items).filter((i) => i.icon === "music").length, 1);

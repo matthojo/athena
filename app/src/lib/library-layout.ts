@@ -43,6 +43,7 @@ export const LIBRARY_LAYOUT: readonly LibraryGroup[] = [
       { view: "saved", label: "Saved", icon: "bookmark" },
       { view: "reading", label: "Watch & read", icon: "film" },
       { view: "music", label: "Music", icon: "music" },
+      { view: "games", label: "Games", icon: "game" },
       { view: "recipes", label: "Recipes", icon: "pot" },
     ],
   },

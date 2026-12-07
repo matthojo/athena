@@ -13,6 +13,9 @@
  *    gives one artist over everything held (404 when never played);
  *    ?playlists=1 the owner's playlists (lib/playlists.ts), ?playlist=<id>
  *    one with its tracks.
+ *  - GET  /api/life/games?period=week|month|year|all: time played, from
+ *    Days' played entries of any source (lib/games-data.ts); ?game=<title>
+ *    instead gives one game over everything held (404 when never played).
  *  - GET  /api/life/work?period=month|quarter|year|YYYY: the owner's own
  *    issues and PRs (lib/work-data.ts), counted by the work sync with no
  *    Claude; ?project=<name> instead gives one project's sheet (404 when
@@ -39,6 +42,7 @@ import { addDays, zonedParts, zonedToday } from "#lib/dates";
 import { AthenaInputError, getOwnerTimeZone } from "#lib/db";
 import { houseData } from "#lib/house-data";
 import { musicArtist, musicData } from "#lib/music-data";
+import { gameData, gamesData } from "#lib/games-data";
 import type { ArtHint } from "#lib/art";
 
 /** Album covers for Music, found and kept like any art (lib/art.ts): Music reads them on its next load. Never throws. */
@@ -74,7 +78,7 @@ function range(url: URL, today: string): { from: string; to: string } {
   return { from, to };
 }
 
-/** Handles /api/life/{habits,money,spending,readings,house,music,work,recurring,prefs}; null for anything else. */
+/** Handles /api/life/{habits,money,spending,readings,house,music,games,work,recurring,prefs}; null for anything else. */
 export async function handleLifeRoutes(req: Request, url: URL, segments: string[], json: Json, waitUntil?: (p: Promise<unknown>) => void): Promise<Response | null> {
   const [, , second] = segments;
   if (segments.length !== 3) return null;
@@ -147,6 +151,16 @@ export async function handleLifeRoutes(req: Request, url: URL, segments: string[
           learnCovers: waitUntil ? (hints) => waitUntil(learnCovers(hints)) : undefined,
         }),
       );
+    }
+    if (second === "games") {
+      if (req.method !== "GET") return json({ error: "Method not allowed" }, 405);
+      const game = url.searchParams.get("game")?.trim();
+      if (game !== undefined) {
+        if (!game || game.length > 300) throw new AthenaInputError("game: a title, at most 300 characters");
+        const g = await gameData(game, today);
+        return g ? json(g) : json({ error: "Not found" }, 404);
+      }
+      return json(await gamesData(url.searchParams.get("period"), today));
     }
     if (second === "work") {
       if (req.method !== "GET") return json({ error: "Method not allowed" }, 405);

@@ -20,6 +20,7 @@ import { loadAssets, loadGoals, loadReading, renewals } from "../db/memory";
 import { loadKindRecords } from "../db/custom-kinds";
 import { loadSaved } from "../db/saved";
 import { loadMusic } from "../db/music";
+import { loadGames } from "../db/games";
 import { loadWork } from "../db/work";
 import { listFlows } from "../db/flows";
 import { KIND_WORD } from "#lib/custom-kind-words";
@@ -115,6 +116,14 @@ async function summary(view: ViewId): Promise<string | null> {
       const m = await loadMusic("month");
       if (!m.has_music) return null;
       return m.plays ? `${num(m.plays)} ${plural(m.plays, "play", "plays")} this month${m.top_artists[0] ? `, mostly ${m.top_artists[0].name}` : ""}` : "Nothing played this month";
+    }
+    case "games": {
+      const g = await loadGames("week");
+      if (!g.has_games) return null;
+      if (!g.days) return "Nothing played this week";
+      const { duration } = await import("#lib/games");
+      const most = g.top_games[0] ? `, mostly ${g.top_games[0].title}` : "";
+      return g.timed ? `${duration(g.minutes)} this week${most}` : `Played on ${g.days} ${plural(g.days, "day", "days")} this week${most}`;
     }
     case "work": {
       const w = await loadWork("month");

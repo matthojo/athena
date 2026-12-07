@@ -51,6 +51,15 @@ export async function openItem(open: { kind: string; id: string }): Promise<bool
       }
       location.hash = "#/work";
       return true;
+    // The Games page, on the period Ask points at (week, month, year or all).
+    case "games":
+      try {
+        localStorage.setItem("athena.games.period", open.id);
+      } catch {
+        // Private mode: the page opens on this week.
+      }
+      location.hash = "#/games";
+      return true;
     case "goal": {
       const g = (await loadGoals()).items.find((x) => x.id === open.id);
       if (g) openGoalSheet(g);

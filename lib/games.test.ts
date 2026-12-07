@@ -1,0 +1,161 @@
+// Run: npx tsx --test lib/games.test.ts
+// Games' aggregation (lib/games.ts): time from minutes, games with no minutes counted by days, the periods and the
+// span before, platforms from the source's name, the timeline and its takeaway, one game's sheet.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { buildGames, duration, gameDetail, platformName, previousSpan, resolvePeriod, spokenDuration, type GameRow } from "./games";
+
+const TODAY = "2026-12-09"; // a Wednesday
+const row = (date: string, title: string | null, minutes: number | null, source = "steam", art: GameRow["art"] = null): GameRow => ({ date, source, title, minutes, art });
+const names: Record<string, string> = { steam: "Steam", console: "Console", handheld: "Handheld" };
+const nameOf = (s: string) => names[s] ?? s;
+
+test("durations: minutes, hours and minutes, just hours past 100", () => {
+  assert.equal(duration(0), "0m");
+  assert.equal(duration(45), "45m");
+  assert.equal(duration(60), "1h");
+  assert.equal(duration(200), "3h 20m");
+  assert.equal(duration(99 * 60 + 59), "99h 59m");
+  assert.equal(duration(142 * 60 + 10), "142h");
+  assert.equal(spokenDuration(200), "3 hours 20 minutes");
+  assert.equal(spokenDuration(60), "1 hour");
+  assert.equal(spokenDuration(1), "1 minute");
+});
+
+test("periods: this week from Monday, this month, this year, all time; anything else is this week", () => {
+  assert.deepEqual(resolvePeriod("week", TODAY), { id: "week", kind: "week", label: "This week", from: "2026-12-07", to: TODAY });
+  assert.deepEqual(resolvePeriod("month", TODAY), { id: "month", kind: "month", label: "December 2026", from: "2026-12-01", to: TODAY });
+  assert.deepEqual(resolvePeriod("year", TODAY), { id: "year", kind: "year", label: "2026", from: "2026-01-01", to: TODAY });
+  assert.equal(resolvePeriod("all", TODAY).from, null);
+  for (const odd of ["2025", "quarter", "", null, undefined]) assert.equal(resolvePeriod(odd, TODAY).id, "week", String(odd));
+});
+
+test("the span before: last week to the same weekday, last month to the same day, this point last year", () => {
+  assert.deepEqual(previousSpan(resolvePeriod("week", TODAY)), { from: "2026-11-30", to: "2026-12-02", label: "last week" });
+  assert.deepEqual(previousSpan(resolvePeriod("month", TODAY)), { from: "2026-11-01", to: "2026-11-09", label: "November" });
+  assert.deepEqual(previousSpan(resolvePeriod("month", "2026-03-31")), { from: "2026-02-01", to: "2026-02-28", label: "February" });
+  assert.deepEqual(previousSpan(resolvePeriod("year", TODAY)), { from: "2025-01-01", to: "2025-12-09", label: "this point last year" });
+  assert.equal(previousSpan(resolvePeriod("all", TODAY)), null);
+});
+
+test("games ranked by time, names matched without case, platforms from the source, the chip against before", () => {
+  const art = { id: "a".repeat(22), w: 460, h: 215, tone: "#123" };
+  const rows = [
+    row("2026-12-07", "Lumen Drift", 90, "steam", art),
+    row("2026-12-08", "lumen drift ", 30, "console"),
+    row("2026-12-08", "Tidebreaker", 100, "console"),
+    row("2026-12-09", "Paper Kingdoms", null, "handheld"), // no minutes: played, not zero
+    row("2026-12-09", "Paper Kingdoms", null, "handheld"),
+    row("2026-12-01", "Lumen Drift", 50), // last week, before Wednesday: in the span before
+    row("2026-12-04", "Lumen Drift", 500), // last week, after Wednesday: not
+    row("2026-12-10", "Tomorrow", 60), // after today: ignored
+    row("2026-12-08", null, 40), // no title: ignored
+  ];
+  const g = buildGames(rows, "week", TODAY, { nameOf });
+  assert.equal(g.minutes, 220);
+  assert.equal(g.timed, true);
+  assert.equal(g.days, 3);
+  assert.equal(g.span_days, 3);
+  assert.equal(g.games, 3);
+  assert.equal(g.untimed_games, 1);
+  assert.deepEqual(
+    g.top_games.map((x) => [x.title, x.minutes, x.timed, x.days, x.platforms]),
+    [
+      ["Lumen Drift", 120, true, 2, ["Steam", "Console"]],
+      ["Tidebreaker", 100, true, 1, ["Console"]],
+      ["Paper Kingdoms", 0, false, 1, ["Handheld"]],
+    ]
+  );
+  assert.deepEqual(g.top_games[0].art, art);
+  assert.equal(g.top_games[0].first, "2026-12-01", "first played over everything held");
+  assert.deepEqual(g.previous, { label: "last week", minutes: 50, days: 1, change: 3.4 });
+  assert.deepEqual(
+    g.platforms.map((p) => [p.name, p.minutes, p.days, p.games]),
+    [
+      ["Console", 130, 1, 2],
+      ["Steam", 90, 1, 1],
+      ["Handheld", 0, 1, 1],
+    ]
+  );
+  // A day you played: the two days with time, not the day with none.
+  assert.equal(g.per_day, 110);
+  assert.equal(g.per_week, null);
+  assert.equal(g.new_count, 2, "Tidebreaker and Paper Kingdoms are new this week; Lumen Drift isn't");
+  assert.deepEqual(
+    g.recent.map((d) => [d.date, d.minutes, d.timed, d.games, d.count]),
+    [
+      ["2026-12-09", 0, false, ["Paper Kingdoms"], 1],
+      ["2026-12-08", 130, true, ["Tidebreaker", "lumen drift"], 2],
+      ["2026-12-07", 90, true, ["Lumen Drift"], 1],
+    ]
+  );
+});
+
+test("the week's timeline: seven days, the ones to come empty; the takeaway names the longest day", () => {
+  const g = buildGames([row("2026-12-07", "A", 30), row("2026-12-08", "A", 95), row("2026-12-09", "B", null)], "week", TODAY, { nameOf });
+  assert.equal(g.timeline.unit, "day");
+  assert.equal(g.timeline.points.length, 7);
+  assert.deepEqual(
+    g.timeline.points.map((p) => [p.minutes, p.days, !!p.ahead]),
+    [[30, 1, false], [95, 1, false], [0, 1, false], [0, 0, true], [0, 0, true], [0, 0, true], [0, 0, true]]
+  );
+  assert.equal(g.timeline.takeaway, "Your longest day was Tuesday, at 1h 35m.");
+});
+
+test("a year runs January to December by month; all time past three years goes by year", () => {
+  const rows = [row("2026-02-03", "A", 60), row("2026-02-10", "A", 120), row("2026-07-01", "B", 30)];
+  const y = buildGames(rows, "year", TODAY, { nameOf });
+  assert.equal(y.timeline.unit, "month");
+  assert.equal(y.timeline.points.length, 12);
+  assert.equal(y.timeline.points.filter((p) => p.ahead).length, 0, "December has begun");
+  assert.equal(y.timeline.takeaway, "February was your biggest month, at 3h.");
+  assert.ok(y.per_week !== null && y.per_week > 0);
+  const all = buildGames([row("2021-05-01", "Old", 60), ...rows], "all", TODAY, { nameOf });
+  assert.equal(all.timeline.unit, "year");
+  assert.deepEqual(all.timeline.points.map((p) => p.from), ["2021-01-01", "2022-01-01", "2023-01-01", "2024-01-01", "2025-01-01", "2026-01-01"]);
+  assert.equal(all.previous, undefined);
+  assert.equal(all.new_count, 0);
+});
+
+test("nothing timed: counted by days, never as zero time", () => {
+  const g = buildGames([row("2026-12-07", "A", null, "handheld"), row("2026-12-08", "B", null, "handheld")], "week", TODAY, { nameOf });
+  assert.equal(g.timed, false);
+  assert.equal(g.minutes, 0);
+  assert.equal(g.days, 2);
+  assert.equal(g.per_day, 0);
+  assert.equal(g.previous?.change, null);
+  assert.equal(g.timeline.takeaway, "You played on 2 days.");
+});
+
+test("empty: no games at all, and a quiet period", () => {
+  const none = buildGames([], "week", TODAY);
+  assert.equal(none.has_games, false);
+  assert.equal(none.days, 0);
+  assert.equal(none.timeline.takeaway, "");
+  const quiet = buildGames([row("2026-10-01", "A", 60)], "week", TODAY);
+  assert.equal(quiet.has_games, true);
+  assert.equal(quiet.days, 0);
+  assert.deepEqual(quiet.top_games, []);
+});
+
+test("platform names: the source's own name, else its key in words", () => {
+  assert.equal(platformName("steam"), "Steam");
+  assert.equal(platformName("some_new_place"), "Some new place");
+});
+
+test("one game: its time over time, platforms, first and last day, the longest day", () => {
+  const rows = [row("2026-10-03", "Lumen Drift", 60), row("2026-11-20", "lumen drift", 150, "console"), row("2026-12-08", "Lumen Drift", 30), row("2026-12-08", "Other", 500)];
+  const d = gameDetail(rows, "LUMEN DRIFT", TODAY, nameOf)!;
+  assert.equal(d.title, "Lumen Drift");
+  assert.equal(d.minutes, 240);
+  assert.equal(d.days, 3);
+  assert.equal(d.first, "2026-10-03");
+  assert.equal(d.last, "2026-12-08");
+  assert.equal(d.unit, "month");
+  assert.deepEqual(d.points.map((p) => [p.from, p.minutes]), [["2026-10-01", 60], ["2026-11-01", 150], ["2026-12-01", 30]]);
+  assert.deepEqual(d.best, { date: "2026-11-20", minutes: 150 });
+  assert.deepEqual(d.platforms.map((p) => p.name), ["Console", "Steam"]);
+  // Inside one month, by day.
+  assert.equal(gameDetail([row("2026-12-01", "Short", 20), row("2026-12-05", "Short", 40)], "Short", TODAY)!.unit, "day");
+  assert.equal(gameDetail(rows, "Never", TODAY), null);
+});

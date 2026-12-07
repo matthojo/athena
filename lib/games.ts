@@ -1,0 +1,460 @@
+/**
+ * Games in the Library (#/games, GET /api/life/games): how much the owner
+ * plays, built only from Days' `played` entries (lib/days.ts), whichever
+ * source wrote them. No store of its own, and no provider named here: a
+ * source that writes played entries with minutes shows up by itself.
+ *
+ * An entry is one game on one day: title = the game, minutes = time played
+ * that day (none when the source can't say). A game with entries but no
+ * minutes still counts as played, on its days, never as zero time. The
+ * platform is the name Days shows for the entry's source (the manifest's
+ * label, or the name its plays.writes gives).
+ *
+ * Pure: lib/games-data.ts reads the rows on the server, db/sample-games.ts
+ * makes them up in sample mode, and both hand them to buildGames.
+ */
+import type { DayArt } from "./day-types";
+import { change, mondayOf, monthWord, nameKey } from "./music";
+import { entrySourceName } from "./capabilities/plays-registry";
+import { locale as ownerLocale } from "./region";
+
+export { change, nameKey };
+
+/** One played entry, opened. Art only for rows in the period (the rest only need the title). */
+export interface GameRow {
+  date: string;
+  /** `day_entries.source`. */
+  source: string;
+  title: string | null;
+  /** Minutes played that day; null when the source didn't say. */
+  minutes: number | null;
+  art: DayArt | null;
+}
+
+/** The name a platform shows: the source's own, else its key in words ("game_pass" → "Game pass"). */
+export type NameOf = (source: string) => string;
+export const platformName: NameOf = (source) => entrySourceName(source) ?? (source.charAt(0).toUpperCase() + source.slice(1)).replace(/_/g, " ");
+
+export type GamesPeriodKind = "week" | "month" | "year" | "all";
+export interface GamesPeriod {
+  id: GamesPeriodKind;
+  kind: GamesPeriodKind;
+  label: string;
+  /** null for all time. */
+  from: string | null;
+  to: string;
+}
+
+export interface GameStat {
+  title: string;
+  /** Minutes in the period; 0 with `timed` false when no entry gave any. */
+  minutes: number;
+  timed: boolean;
+  days: number;
+  /** Platform names, most played first. */
+  platforms: string[];
+  /** The first day this game was ever played (across everything held). */
+  first: string;
+  last: string;
+  art?: DayArt;
+}
+
+export interface PlatformStat {
+  name: string;
+  minutes: number;
+  days: number;
+  games: number;
+}
+
+export interface GamesPoint {
+  /** The bucket's first day. */
+  from: string;
+  minutes: number;
+  /** Days in the bucket with a game, timed or not. */
+  days: number;
+  /** Still to come: an empty slot, so the chart keeps its width. */
+  ahead?: boolean;
+}
+
+export interface GamesTimeline {
+  unit: "day" | "month" | "year";
+  points: GamesPoint[];
+  takeaway: string;
+}
+
+export interface GamesDay {
+  date: string;
+  minutes: number;
+  timed: boolean;
+  /** Most played first, at most three. */
+  games: string[];
+  /** Every game that day. */
+  count: number;
+  platforms: string[];
+  art?: DayArt;
+}
+
+export interface GamesData {
+  today: string;
+  period: GamesPeriod;
+  periods: Array<{ id: GamesPeriodKind; label: string }>;
+  /** Any game at all, in any period. False: no games source yet. */
+  has_games: boolean;
+  minutes: number;
+  /** Some entry in the period gave minutes. */
+  timed: boolean;
+  /** Days with a game. */
+  days: number;
+  /** Days in the period so far (null for all time). */
+  span_days: number | null;
+  games: number;
+  /** Games played with no time given by any entry. */
+  untimed_games: number;
+  /** Minutes on an average day with timed play. */
+  per_day: number;
+  /** Minutes in an average week of the period (null for a week). */
+  per_week: number | null;
+  /** The same span before (last week to the same weekday, last month to the same day, last year to the same date). None for all time. */
+  previous?: { label: string; minutes: number; days: number; change: number | null };
+  top_games: GameStat[];
+  platforms: PlatformStat[];
+  timeline: GamesTimeline;
+  /** Games first played in the period; 0 for all time. */
+  new_count: number;
+  recent: GamesDay[];
+  capped?: boolean;
+}
+
+export interface GameDetail {
+  title: string;
+  minutes: number;
+  timed: boolean;
+  days: number;
+  first: string;
+  last: string;
+  unit: "day" | "month" | "year";
+  points: GamesPoint[];
+  platforms: PlatformStat[];
+  /** The longest day with this game. */
+  best?: { date: string; minutes: number };
+  art?: DayArt;
+}
+
+export const TOP_GAMES = 10;
+export const RECENT_DAYS = 20;
+
+// ---------- Dates ----------
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const WEEKDAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const lastDay = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+export function addDays(date: string, n: number): string {
+  const d = new Date(`${date}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86_400_000);
+function monthBefore(date: string): string {
+  let y = Number(date.slice(0, 4));
+  let m = Number(date.slice(5, 7)) - 1;
+  if (m === 0) {
+    m = 12;
+    y--;
+  }
+  return `${y}-${pad(m)}-${pad(Math.min(Number(date.slice(8, 10)), lastDay(y, m)))}`;
+}
+function yearBefore(date: string): string {
+  const y = Number(date.slice(0, 4)) - 1;
+  const m = Number(date.slice(5, 7));
+  return `${y}-${pad(m)}-${pad(Math.min(Number(date.slice(8, 10)), lastDay(y, m)))}`;
+}
+
+// ---------- Periods ----------
+
+const PERIODS: Array<{ id: GamesPeriodKind; label: string }> = [
+  { id: "week", label: "This week" },
+  { id: "month", label: "This month" },
+  { id: "year", label: "This year" },
+  { id: "all", label: "All time" },
+];
+
+/** A period id as asked for. Unknown ids fall back to this week. Weeks start on Monday. */
+export function resolvePeriod(id: string | null | undefined, today: string): GamesPeriod {
+  const y = today.slice(0, 4);
+  if (id === "month") return { id, kind: "month", label: `${monthWord(today)} ${y}`, from: `${today.slice(0, 7)}-01`, to: today };
+  if (id === "year") return { id, kind: "year", label: y, from: `${y}-01-01`, to: today };
+  if (id === "all") return { id, kind: "all", label: "All time", from: null, to: today };
+  return { id: "week", kind: "week", label: "This week", from: mondayOf(today), to: today };
+}
+
+/** The span to compare against: the same days before. None for all time. */
+export function previousSpan(p: GamesPeriod): { from: string; to: string; label: string } | null {
+  if (!p.from) return null;
+  if (p.kind === "week") return { from: addDays(p.from, -7), to: addDays(p.to, -7), label: "last week" };
+  if (p.kind === "month") {
+    const from = monthBefore(p.from);
+    return { from, to: monthBefore(p.to), label: monthWord(from) };
+  }
+  return { from: yearBefore(p.from), to: yearBefore(p.to), label: "this point last year" };
+}
+
+// ---------- Words ----------
+
+const n = (v: number) => v.toLocaleString(ownerLocale());
+
+/** "45m", "3h", "3h 20m"; past 100 hours just the hours: "142h". */
+export function duration(minutes: number): string {
+  const m = Math.max(0, Math.round(minutes));
+  if (m < 60) return `${m}m`;
+  const hrs = Math.floor(m / 60);
+  const rest = m % 60;
+  if (hrs >= 100) return `${n(Math.round(m / 60))}h`;
+  return rest ? `${hrs}h ${rest}m` : `${hrs}h`;
+}
+
+/** The same, read aloud: "3 hours 20 minutes". */
+export function spokenDuration(minutes: number): string {
+  const m = Math.max(0, Math.round(minutes));
+  const hrs = Math.floor(m / 60);
+  const rest = m % 60;
+  const h = hrs ? `${n(hrs)} ${hrs === 1 ? "hour" : "hours"}` : "";
+  const mm = rest || !hrs ? `${rest} ${rest === 1 ? "minute" : "minutes"}` : "";
+  return [h, mm].filter(Boolean).join(" ");
+}
+
+const shortDay = (d: string) => `${Number(d.slice(8, 10))} ${SHORT[Number(d.slice(5, 7)) - 1]}`;
+const weekday = (d: string) => WEEKDAY[new Date(`${d}T12:00:00Z`).getUTCDay()];
+
+export function bucketLabel(unit: GamesTimeline["unit"], from: string, long = false): string {
+  if (unit === "day") return long ? `${weekday(from).slice(0, 3)} ${shortDay(from)}` : shortDay(from);
+  if (unit === "month") return long ? `${monthWord(from)} ${from.slice(0, 4)}` : SHORT[Number(from.slice(5, 7)) - 1];
+  return from.slice(0, 4);
+}
+
+/** One plain line about the timeline: the biggest stretch, by time (by days when nothing has a time). */
+export function timelineTakeaway(t: Omit<GamesTimeline, "takeaway">, p: GamesPeriod): string {
+  const pts = t.points.filter((x) => !x.ahead);
+  const timed = pts.some((x) => x.minutes > 0);
+  const size = (x: GamesPoint) => (timed ? x.minutes : x.days);
+  const played = pts.filter((x) => size(x) > 0);
+  if (!played.length) return "";
+  const best = played.reduce((b, x) => (size(x) > size(b) ? x : b), played[0]);
+  // Within a week the weekday says it; within one year the month does.
+  const name = t.unit === "day" ? (p.kind === "week" ? weekday(best.from) : `${weekday(best.from)} ${shortDay(best.from)}`) : t.unit === "month" && p.kind !== "all" ? monthWord(best.from) : bucketLabel(t.unit, best.from, true);
+  if (played.length === 1) return t.unit === "day" ? `You only played on ${name}.` : `You only played in ${name}.`;
+  if (!timed) return t.unit === "day" ? `You played on ${n(played.length)} days.` : `${name} had the most days of play, ${n(best.days)}.`;
+  if (t.unit === "day") return `Your longest day was ${name}, at ${duration(best.minutes)}.`;
+  return `${name} was your biggest ${t.unit}, at ${duration(best.minutes)}.`;
+}
+
+// ---------- The timeline ----------
+
+function buckets(p: GamesPeriod, rows: GameRow[]): { unit: GamesTimeline["unit"]; starts: string[] } {
+  if (p.kind === "week" || p.kind === "month") {
+    const end = p.kind === "week" ? addDays(p.from!, 6) : `${p.from!.slice(0, 7)}-${pad(lastDay(Number(p.from!.slice(0, 4)), Number(p.from!.slice(5, 7))))}`;
+    const starts: string[] = [];
+    for (let d = p.from!; d <= end; d = addDays(d, 1)) starts.push(d);
+    return { unit: "day", starts };
+  }
+  const from = p.from ?? rows.reduce((m, r) => (r.date < m ? r.date : m), p.to);
+  // A year runs January to December, the months still to come as empty slots.
+  const to = p.kind === "year" ? `${p.to.slice(0, 4)}-12-01` : p.to;
+  const months: string[] = [];
+  for (let y = Number(from.slice(0, 4)), m = Number(from.slice(5, 7)); `${y}-${pad(m)}` <= to.slice(0, 7); m === 12 ? (y++, (m = 1)) : m++) months.push(`${y}-${pad(m)}-01`);
+  // Over three years of months is too many columns for a phone: years instead.
+  if (months.length > 36) {
+    const years: string[] = [];
+    for (let y = Number(from.slice(0, 4)); y <= Number(p.to.slice(0, 4)); y++) years.push(`${y}-01-01`);
+    return { unit: "year", starts: years };
+  }
+  return { unit: "month", starts: months };
+}
+
+const bucketOf = (unit: GamesTimeline["unit"], d: string) => (unit === "day" ? d : unit === "month" ? `${d.slice(0, 7)}-01` : `${d.slice(0, 4)}-01-01`);
+
+function timeline(p: GamesPeriod, rows: GameRow[]): GamesTimeline {
+  const { unit, starts } = buckets(p, rows);
+  const sums = new Map(starts.map((s) => [s, { minutes: 0, days: new Set<string>() }]));
+  for (const r of rows) {
+    let b = bucketOf(unit, r.date);
+    if (b < starts[0]) b = starts[0];
+    const s = sums.get(b);
+    if (!s) continue;
+    s.minutes += r.minutes ?? 0;
+    s.days.add(r.date);
+  }
+  const t = { unit, points: starts.map((from) => ({ from, minutes: sums.get(from)!.minutes, days: sums.get(from)!.days.size, ...(from > p.to ? { ahead: true } : {}) })) };
+  return { ...t, takeaway: timelineTakeaway(t, p) };
+}
+
+// ---------- Grouping ----------
+
+interface GameAcc {
+  title: string;
+  minutes: number;
+  timed: boolean;
+  days: Set<string>;
+  byPlatform: Map<string, number>;
+  art?: DayArt;
+  artMinutes: number;
+}
+
+const inSpan = (d: string, from: string | null, to: string) => (!from || d >= from) && d <= to;
+const titled = (r: GameRow): r is GameRow & { title: string } => !!r.title?.trim();
+/** By time, then by days (an untimed game ranks by its days, after every timed one), then by name. */
+const byTime = (a: { minutes: number; days: number; title?: string; name?: string }, b: typeof a) => b.minutes - a.minutes || b.days - a.days || (a.title ?? a.name ?? "").localeCompare(b.title ?? b.name ?? "");
+
+function accumulate(rows: GameRow[], nameOf: NameOf): Map<string, GameAcc> {
+  const games = new Map<string, GameAcc>();
+  for (const r of rows) {
+    if (!titled(r)) continue;
+    const k = nameKey(r.title);
+    const g = games.get(k) ?? { title: r.title.trim(), minutes: 0, timed: false, days: new Set<string>(), byPlatform: new Map<string, number>(), artMinutes: -1 };
+    const mins = r.minutes ?? 0;
+    g.minutes += mins;
+    g.timed ||= r.minutes !== null;
+    g.days.add(r.date);
+    const name = nameOf(r.source);
+    g.byPlatform.set(name, (g.byPlatform.get(name) ?? 0) + mins);
+    // The art of the longest session carries the game.
+    if (r.art && mins > g.artMinutes) {
+      g.art = r.art;
+      g.artMinutes = mins;
+    }
+    games.set(k, g);
+  }
+  return games;
+}
+
+const platformsOf = (g: GameAcc) => [...g.byPlatform.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name]) => name);
+
+function platformStats(rows: GameRow[], nameOf: NameOf): PlatformStat[] {
+  const by = new Map<string, { minutes: number; days: Set<string>; games: Set<string> }>();
+  for (const r of rows) {
+    if (!titled(r)) continue;
+    const name = nameOf(r.source);
+    const p = by.get(name) ?? { minutes: 0, days: new Set<string>(), games: new Set<string>() };
+    p.minutes += r.minutes ?? 0;
+    p.days.add(r.date);
+    p.games.add(nameKey(r.title));
+    by.set(name, p);
+  }
+  return [...by.entries()].map(([name, p]) => ({ name, minutes: p.minutes, days: p.days.size, games: p.games.size })).sort(byTime);
+}
+
+/** First and last day each game was played, over every row held. */
+function firstLast(rows: GameRow[]): Map<string, { first: string; last: string }> {
+  const out = new Map<string, { first: string; last: string }>();
+  for (const r of rows) {
+    if (!titled(r)) continue;
+    const k = nameKey(r.title);
+    const f = out.get(k);
+    if (!f) out.set(k, { first: r.date, last: r.date });
+    else {
+      if (r.date < f.first) f.first = r.date;
+      if (r.date > f.last) f.last = r.date;
+    }
+  }
+  return out;
+}
+
+// ---------- The page ----------
+
+export function buildGames(all: GameRow[], periodId: string | null | undefined, today: string, opts: { capped?: boolean; nameOf?: NameOf } = {}): GamesData {
+  const nameOf = opts.nameOf ?? platformName;
+  const period = resolvePeriod(periodId, today);
+  const rows = all.filter((r) => r.date <= today && titled(r));
+  const here = rows.filter((r) => inSpan(r.date, period.from, period.to));
+  const prev = previousSpan(period);
+  const seen = firstLast(rows);
+
+  const games = accumulate(here, nameOf);
+  const ranked = [...games.entries()].map(([k, g]) => ({ k, g, minutes: g.minutes, days: g.days.size, title: g.title })).sort(byTime);
+  const minutes = here.reduce((s, r) => s + (r.minutes ?? 0), 0);
+  const timed = here.some((r) => r.minutes !== null);
+  const dayMap = new Map<string, GameRow[]>();
+  for (const r of here) dayMap.set(r.date, [...(dayMap.get(r.date) ?? []), r]);
+  const timedDays = [...dayMap.values()].filter((rs) => rs.some((r) => (r.minutes ?? 0) > 0)).length;
+  const spanDays = period.from ? daysBetween(period.from, period.to) + 1 : null;
+  const firstEver = rows.reduce<string | null>((m, r) => (!m || r.date < m ? r.date : m), null);
+  // Weeks so far: the period's days (from the first game, for all time) over seven, at least one.
+  const weeks = period.kind === "week" ? null : Math.max(1, ((spanDays ?? (firstEver ? daysBetween(firstEver, today) + 1 : 7)) as number) / 7);
+  const before = prev ? rows.filter((r) => inSpan(r.date, prev.from, prev.to)) : [];
+  const beforeMinutes = before.reduce((s, r) => s + (r.minutes ?? 0), 0);
+
+  return {
+    today,
+    period,
+    periods: PERIODS,
+    has_games: rows.length > 0,
+    minutes,
+    timed,
+    days: dayMap.size,
+    span_days: spanDays,
+    games: games.size,
+    untimed_games: [...games.values()].filter((g) => !g.timed).length,
+    per_day: timedDays ? minutes / timedDays : 0,
+    per_week: weeks === null ? null : minutes / weeks,
+    ...(prev ? { previous: { label: prev.label, minutes: beforeMinutes, days: new Set(before.map((r) => r.date)).size, change: change(minutes, beforeMinutes) } } : {}),
+    top_games: ranked.slice(0, TOP_GAMES).map(({ k, g }) => ({
+      title: g.title,
+      minutes: g.minutes,
+      timed: g.timed,
+      days: g.days.size,
+      platforms: platformsOf(g),
+      first: seen.get(k)!.first,
+      last: seen.get(k)!.last,
+      ...(g.art ? { art: g.art } : {}),
+    })),
+    platforms: platformStats(here, nameOf),
+    timeline: timeline(period, here),
+    new_count: period.from ? ranked.filter(({ k }) => seen.get(k)!.first >= period.from!).length : 0,
+    recent: [...dayMap.entries()]
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .slice(0, RECENT_DAYS)
+      .map(([date, rs]) => {
+        const day = [...accumulate(rs, nameOf).values()].sort((a, b) => b.minutes - a.minutes || a.title.localeCompare(b.title));
+        const art = day.find((g) => g.art)?.art;
+        return {
+          date,
+          minutes: rs.reduce((s, r) => s + (r.minutes ?? 0), 0),
+          timed: rs.some((r) => r.minutes !== null),
+          games: day.slice(0, 3).map((g) => g.title),
+          count: day.length,
+          platforms: [...new Set(day.flatMap(platformsOf))],
+          ...(art ? { art } : {}),
+        };
+      }),
+    ...(opts.capped ? { capped: true } : {}),
+  };
+}
+
+/** One game over everything held: time by month (by day inside one month, by year past three years), platforms, first and last day. Null when never played. */
+export function gameDetail(all: GameRow[], title: string, today: string, nameOf: NameOf = platformName): GameDetail | null {
+  const key = nameKey(title);
+  const rows = all.filter((r) => r.date <= today && titled(r) && nameKey(r.title) === key).sort((a, b) => a.date.localeCompare(b.date));
+  if (!rows.length) return null;
+  const g = accumulate(rows, nameOf).get(key)!;
+  const first = rows[0].date;
+  const last = rows[rows.length - 1].date;
+  // A game played inside one month reads best by day.
+  const p: GamesPeriod = first.slice(0, 7) === last.slice(0, 7) ? { id: "month", kind: "month", label: "", from: `${first.slice(0, 7)}-01`, to: last } : { id: "all", kind: "all", label: "", from: `${first.slice(0, 7)}-01`, to: last };
+  const t = timeline(p, rows);
+  const perDay = new Map<string, number>();
+  for (const r of rows) perDay.set(r.date, (perDay.get(r.date) ?? 0) + (r.minutes ?? 0));
+  const best = [...perDay.entries()].reduce<[string, number] | null>((b, x) => (!b || x[1] > b[1] ? x : b), null);
+  return {
+    title: rows[rows.length - 1].title!.trim(),
+    minutes: g.minutes,
+    timed: g.timed,
+    days: g.days.size,
+    first,
+    last,
+    unit: t.unit,
+    points: t.points.filter((x) => !x.ahead),
+    platforms: platformStats(rows, nameOf),
+    ...(best && best[1] > 0 ? { best: { date: best[0], minutes: best[1] } } : {}),
+    ...(g.art ? { art: g.art } : {}),
+  };
+}

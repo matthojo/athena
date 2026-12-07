@@ -1,0 +1,21 @@
+// Run: npx tsx --test app/src/db/sample-games.test.ts
+// Sample Games: enough made-up play across a few platforms for every period, one platform with no times.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { sampleGame, sampleGames, setSampleGamesToday } from "./sample-games";
+
+test("every period has play, on several platforms, and a game with no time counts by days", async () => {
+  setSampleGamesToday("2026-12-09");
+  for (const p of ["week", "month", "year", "all"]) {
+    const g = await sampleGames(p);
+    assert.equal(g.has_games, true, p);
+    assert.ok(g.days > 0 && g.timed, p);
+  }
+  const year = await sampleGames("year");
+  assert.ok(year.platforms.length >= 4, "four platforms");
+  assert.ok(year.platforms.some((x) => x.name === "Steam"), "a catalogue source's own name");
+  assert.ok(year.top_games.some((x) => !x.timed && x.days > 0), "a game with no time, counted by days");
+  const top = await sampleGame(year.top_games[0].title);
+  assert.ok(top && top.minutes > 0 && top.points.length > 1);
+  setSampleGamesToday(null);
+});
