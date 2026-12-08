@@ -316,6 +316,7 @@ interface EntryRow {
   minutes: number | null;
   art: DayArt | null;
   hours: string | null;
+  image: string | null;
   position: number;
   folded_into: string | null;
   collection: string | null;
@@ -324,7 +325,7 @@ interface EntryRow {
 }
 
 const ENTRY_COLS = `id, to_char(date, 'YYYY-MM-DD') AS date, kind, source, external_id, ext_key, title, subtitle, url, grp, note,
-  to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS at, rating::text AS rating, count, minutes, art, hours, position, folded_into, collection, archived_at, updated_at`;
+  to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS at, rating::text AS rating, count, minutes, art, hours, image, position, folded_into, collection, archived_at, updated_at`;
 
 /** The source's id as it's matched: its blind index under each key we hold (the current one first), or the id itself before encryption. */
 export function extKeys(source: string, externalId: string): string[] {
@@ -407,6 +408,8 @@ export async function writeEntries(items: Array<{ date: string; entry: EntryInpu
       if (h) entry.hours = h;
       else delete entry.hours;
     }
+    // A cover address only on kinds that get art, and only an https one (lib/art.ts checks its host before fetching).
+    if (entry.image !== undefined && !(ART_ENTRY_KINDS.has(entry.kind) && typeof entry.image === "string" && entry.image.length <= 1000 && /^https:\/\/[^\s]+$/.test(entry.image))) delete entry.image;
     let date = item.date;
     const keys = extKeys(entry.source, entry.external_id);
     const [prev] = await q<EntryRow>(`SELECT ${ENTRY_COLS} FROM day_entries WHERE source = $1 AND ext_key = ANY($2::text[]) LIMIT 1`, [entry.source, keys]);
@@ -434,9 +437,13 @@ export async function writeEntries(items: Array<{ date: string; entry: EntryInpu
       for (const c of onDays.filter((r) => r.folded_into === prev.id && !r.archived_at)) stored = { ...stored, ...foldInto(stored, asInput(c)) };
       // Hours only ever arrive or change; an entry sent without them keeps what it has.
       const hoursNew = !!entry.hours && !sameHours(readHours(prev.hours), entry.hours);
+      // So does a cover address.
+      const imageNew = !!entry.image && entry.image !== prev.image;
       if (same(asInput(prev), stored, date, prev.date) && (prev.folded_into ?? null) === folded && prev.ext_key === keys[0]) {
-        if (hoursNew) {
-          await qRaw(`UPDATE day_entries SET hours = $2, updated_at = now() WHERE id = $1`, [prev.id, s.text(JSON.stringify(entry.hours))]);
+        if (hoursNew || imageNew) {
+          await qRaw(`UPDATE day_entries SET hours = COALESCE($2, hours), image = COALESCE($3, image), updated_at = now() WHERE id = $1`, [
+            prev.id, hoursNew ? s.text(JSON.stringify(entry.hours)) : null, imageNew ? s.text(entry.image!) : null,
+          ]);
           result.updated++;
           result.outcomes.push({ action: "updated", date });
           changed.add(date);
@@ -448,10 +455,11 @@ export async function writeEntries(items: Array<{ date: string; entry: EntryInpu
         await qRaw(
           `UPDATE day_entries SET date = $2::date, kind = $3, external_id = $4, ext_key = $5, title = $6, subtitle = $7, url = $8, grp = $9, note = $10,
              at = $11::timestamptz, rating = $12, count = $13, minutes = $14, folded_into = $15, collection = COALESCE($16, collection), run_id = COALESCE($17::uuid, run_id),
-             hours = COALESCE($18, hours), updated_at = now()
+             hours = COALESCE($18, hours), image = COALESCE($19, image), updated_at = now()
            WHERE id = $1`,
           [prev.id, date, stored.kind, s.text(stored.external_id), keys[0], s.text(stored.title), s.maybe(stored.subtitle ?? null), s.maybe(stored.url ?? null), s.maybe(stored.group ?? null), s.maybe(stored.note ?? null),
-            stored.at ?? null, stored.rating ?? null, stored.count ?? 1, stored.minutes ?? null, folded, ctx.collection ?? null, ctx.runId ?? null, entry.hours ? s.text(JSON.stringify(entry.hours)) : null],
+            stored.at ?? null, stored.rating ?? null, stored.count ?? 1, stored.minutes ?? null, folded, ctx.collection ?? null, ctx.runId ?? null, entry.hours ? s.text(JSON.stringify(entry.hours)) : null,
+            entry.image ? s.text(entry.image) : null],
         );
         result.updated++;
         result.outcomes.push({ action: "updated", date });
@@ -462,13 +470,13 @@ export async function writeEntries(items: Array<{ date: string; entry: EntryInpu
       const position = nextPosition.get(date) ?? 0;
       nextPosition.set(date, position + 1);
       const [row] = await qRaw<{ id: string }>(
-        `INSERT INTO day_entries (date, kind, source, external_id, ext_key, title, subtitle, url, grp, note, at, rating, count, minutes, position, folded_into, collection, run_id, backfilled, hours,
+        `INSERT INTO day_entries (date, kind, source, external_id, ext_key, title, subtitle, url, grp, note, at, rating, count, minutes, position, folded_into, collection, run_id, backfilled, hours, image,
                                   source_id, connector_id, via)
-         VALUES ($1::date, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12, $13, $14, $15, $16, $17, $18::uuid, $19, $20, $21, $22, $23)
+         VALUES ($1::date, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamptz, $12, $13, $14, $15, $16, $17, $18::uuid, $19, $20, $21, $22, $23, $24)
          ON CONFLICT (source, ext_key) DO NOTHING RETURNING id`,
         [date, entry.kind, entry.source, s.text(entry.external_id), keys[0], s.text(entry.title), s.maybe(entry.subtitle ?? null), s.maybe(entry.url ?? null), s.maybe(entry.group ?? null), s.maybe(entry.note ?? null),
           entry.at ?? null, entry.rating ?? null, entry.count ?? 1, entry.minutes ?? null, position, folded, ctx.collection ?? null, ctx.runId ?? null, ctx.backfilled ?? false,
-          entry.hours ? s.text(JSON.stringify(entry.hours)) : null, ...provenanceValues(ctx.provenance)],
+          entry.hours ? s.text(JSON.stringify(entry.hours)) : null, entry.image ? s.text(entry.image) : null, ...provenanceValues(ctx.provenance)],
       );
       if (!row) {
         result.unchanged++;
@@ -480,7 +488,7 @@ export async function writeEntries(items: Array<{ date: string; entry: EntryInpu
       changed.add(date);
       onDays.push({ id: row.id, date, kind: entry.kind, source: entry.source, external_id: entry.external_id, ext_key: keys[0], title: entry.title, subtitle: entry.subtitle ?? null,
         url: entry.url ?? null, grp: entry.group ?? null, note: entry.note ?? null, at: entry.at ?? null, rating: entry.rating ? String(entry.rating) : null, count: entry.count ?? 1,
-        minutes: entry.minutes ?? null, art: null, hours: entry.hours ? JSON.stringify(entry.hours) : null, position, folded_into: folded, collection: ctx.collection ?? null, archived_at: null, updated_at: new Date().toISOString() });
+        minutes: entry.minutes ?? null, art: null, hours: entry.hours ? JSON.stringify(entry.hours) : null, image: entry.image ?? null, position, folded_into: folded, collection: ctx.collection ?? null, archived_at: null, updated_at: new Date().toISOString() });
       // A converted note's line for the same thing gives way to the source's own entry, which takes its rating and link.
       if (!folded && ctx.collection !== CONVERTED) {
         const old = onDays.find((r) => r.id !== row.id && r.date === date && r.kind === entry.kind && r.collection === CONVERTED && !r.folded_into && !r.archived_at && sameThing(asInput(r), entry));
@@ -514,6 +522,9 @@ export async function writeEntries(items: Array<{ date: string; entry: EntryInpu
   if (changed.size) await touchDays(result.changed_days);
   return result;
 }
+
+/** Kinds an entry's cover address is kept for: those that ever get art (lib/art.ts ART_KINDS). */
+const ART_ENTRY_KINDS = new Set<string>(["watched", "listened", "read", "highlight", "played"]);
 
 const sameName = (a: string | null | undefined, b: string | null | undefined) => (a ?? "").normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim() === (b ?? "").normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
 
@@ -641,7 +652,7 @@ export async function setEntryArt(entryId: string, art: DayArt | null): Promise<
 }
 
 /** Entries that have no art yet, newest days first: what an art finder works through. Only kinds that ever get art (posts, saves, chess, workouts and places never do). */
-export async function entriesWithoutArt(limit = 50): Promise<Array<Pick<DayEntry, "id" | "kind" | "source" | "title" | "subtitle" | "url"> & { date: string }>> {
+export async function entriesWithoutArt(limit = 50): Promise<Array<Pick<DayEntry, "id" | "kind" | "source" | "title" | "subtitle" | "url"> & { date: string; image?: string }>> {
   const rows = await q<EntryRow>(
     `SELECT ${ENTRY_COLS} FROM day_entries WHERE art IS NULL AND archived_at IS NULL AND folded_into IS NULL AND kind IN ('watched', 'listened', 'read', 'highlight', 'played') AND source <> 'places' ORDER BY date DESC, position LIMIT $1`,
     [Math.max(1, Math.min(500, limit))],
@@ -649,7 +660,7 @@ export async function entriesWithoutArt(limit = 50): Promise<Array<Pick<DayEntry
   // Unlinked, so an entry whose link was written into its words gets art from that link.
   return rows.map((r) => {
     const e = unlinkEntry(rowEntry(r));
-    return { id: r.id, date: r.date, kind: r.kind, source: r.source, title: e.title, ...(e.subtitle ? { subtitle: e.subtitle } : {}), ...(e.url ? { url: e.url } : {}) };
+    return { id: r.id, date: r.date, kind: r.kind, source: r.source, title: e.title, ...(e.subtitle ? { subtitle: e.subtitle } : {}), ...(e.url ? { url: e.url } : {}), ...(r.image ? { image: r.image } : {}) };
   });
 }
 

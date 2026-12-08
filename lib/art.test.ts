@@ -209,6 +209,43 @@ test("links that carry art without a key: Spotify and Letterboxd", async () => {
   assert.deepEqual(dayEntryHints({ id: "3", kind: "posted", source: "bluesky", title: "x", url: "https://open.spotify.com/album/1EoDsNmgTLtmwe1BDAVxV5" }), [], "a post linking an album still gets nothing");
 });
 
+test("a played entry's own cover: fetched from its source's cover hosts only, before any lookup", async () => {
+  const { dayEntryHints, coverHint, fetchTry } = await import("./art");
+  const steam = "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1000001/header.jpg";
+  const xbox = "https://store-images.s-microsoft.com/image/apps.made-up-1?w=800";
+  const ra = "https://media.retroachievements.org/Images/900101.png";
+  // Each source's own cover comes first; Steam's store link still works for entries that have no cover (older ones).
+  assert.deepEqual(dayEntryHints({ id: "s", kind: "played", source: "steam", title: "A Made-Up Game", url: "https://store.steampowered.com/app/1000001", image: steam }), [
+    { url: steam, hosts: ["shared.akamai.steamstatic.com"] },
+    { lookup: "steam", ref: "1000001" },
+  ]);
+  assert.deepEqual(dayEntryHints({ id: "x", kind: "played", source: "xbox", title: "Lumen Drift", url: "https://www.xbox.com/games/store/lumen-drift/9XMPL0000001", image: xbox }), [
+    { url: xbox, hosts: ["store-images.s-microsoft.com", "images-eds-ssl.xboxlive.com"] },
+  ]);
+  assert.deepEqual(dayEntryHints({ id: "r", kind: "played", source: "retroachievements", title: "A Made-Up Platformer", url: "https://retroachievements.org/game/900001", image: ra }), [
+    { url: ra, hosts: ["media.retroachievements.org"] },
+  ]);
+  // No more lookups for Xbox's store links or RetroAchievements' game pages: no cover, no art.
+  assert.deepEqual(dayEntryHints({ id: "x2", kind: "played", source: "xbox", title: "Lumen Drift", url: "https://www.xbox.com/games/store/lumen-drift/9XMPL0000001" }), []);
+  assert.deepEqual(dayEntryHints({ id: "r2", kind: "played", source: "retroachievements", title: "A Made-Up Platformer", url: "https://retroachievements.org/game/900001#art=900101" }), []);
+  // Another source's host, plain http, credentials, an odd port, or a source that lists no cover hosts: ignored.
+  for (const [source, image] of [
+    ["xbox", ra],
+    ["retroachievements", "http://media.retroachievements.org/Images/900101.png"],
+    ["retroachievements", "https://user:pw@media.retroachievements.org/Images/900101.png"],
+    ["retroachievements", "https://media.retroachievements.org:8443/Images/900101.png"],
+    ["spotify", "https://i.scdn.co/image/abc"],
+    ["xbox", "not an address"],
+  ]) assert.equal(coverHint({ source, image }), null, `${source} ${image}`);
+  // The fetch is held to those hosts: a redirect anywhere else is refused, so it's no art.
+  const calls = network({ [ra]: () => new Response(null, { status: 302, headers: { location: "https://a.ltrbxd.com/x.png" } }) });
+  assert.equal(await fetchTry({ hint: { url: ra, hosts: ["media.retroachievements.org"] }, key: `url:${ra}` }, new Map()), null);
+  assert.deepEqual(calls.map((c) => c.url), [ra], "the redirect to another host, even an art host, isn't followed");
+  const image = await png(4, 4, [10, 20, 30]);
+  network({ [ra]: () => new Response(new Uint8Array(image), { headers: { "content-type": "image/png" } }) });
+  assert.ok((await fetchTry({ hint: { url: ra, hosts: ["media.retroachievements.org"] }, key: `url:${ra}` }, new Map()))?.equals(image));
+});
+
 test("the finder: art for entries that can have it, written back through the store; never throws", async () => {
   const { fillDayArt, artDeps } = await import("./art");
   const written: Array<[string, unknown]> = [];

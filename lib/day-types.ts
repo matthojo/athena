@@ -287,4 +287,9 @@ export interface EntryInput {
   note?: string;
   /** Plays per local hour, 0-23 (lib/day-hours.ts), for a listened entry whose source gives play times. */
   hours?: number[];
+  /**
+   * The cover the source sent with the item, as an https address on one of the hosts its manifest lists for covers
+   * (PlaysMeta.covers, lib/capabilities/plays.ts). Kept with the entry; the art finder fetches it (lib/art.ts).
+   */
+  image?: string;
 }

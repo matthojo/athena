@@ -32,6 +32,8 @@ export interface ConnectedContext {
   openCollectionForm?: (init: { recipe: RecipeId; connectorIds: string[]; label: string }) => void;
   /** Open a collection's detail. */
   openCollection?: (id: string) => void;
+  /** Open an account's page, once Sources has it (an account added with something left for the owner to do). */
+  openAccount?: (id: string) => void;
 }
 
 /**

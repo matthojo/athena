@@ -13,6 +13,13 @@
  *  - yieldsTo: music sources whose entries win on a day: an import leaves out what they already have.
  *  - metrics: the Life log's daily counts its entries make (activity-metrics.ts).
  *  - writes: other `day_entries.source` values it writes, with their names ("youtube_music": "YouTube Music").
+ *  - covers: the hosts of the covers it sends (below).
+ *
+ * Covers: when the service sends a cover with each item (Xbox's title image, RetroAchievements' box art), put its
+ * https address in the entry's `image` and list its hosts in `covers`. The entry keeps the address, and the art finder
+ * (lib/art.ts) fetches it from those hosts only, keeps a copy and shows that in Days, without a lookup or a key.
+ * An address on any other host is ignored. Steam, Xbox and RetroAchievements do this; a new games source should too.
+ * Write the cover the service gave, never one built from a guess, and leave `image` out when there's none.
  *
  * Ids are opaque: `external_id` is the source's own, stable across reads, and nothing outside the source parses it.
  * Music folded by album and day uses albumDayId (lib/day-imports.ts), so two writers of the same day agree.
@@ -52,6 +59,8 @@ export interface PlaysMeta {
   writes?: Record<string, string>;
   /** Its listened entries are podcast episodes, not music: Music leaves them out and Patterns counts their minutes apart. */
   podcasts?: true;
+  /** The hosts of the covers it sends in each entry's `image` ("media.example.com"; ".example.com" takes any subdomain). */
+  covers?: string[];
 }
 
 /** A play to write: the owner's local day and the entry. */
@@ -65,9 +74,9 @@ const SOURCE = /^[a-z][a-z0-9_]{1,29}$/;
 
 /**
  * What's wrong with one play, in words for a test or a log; empty when it fits. `sources` is every
- * `day_entries.source` the source may write (its storage key and `writes`), `kinds` the manifest's kinds.
+ * `day_entries.source` the source may write (its storage key and `writes`), `kinds` the manifest's kinds, `covers` its cover hosts.
  */
-export function playProblems(p: DatedEntry, allowed: { sources: readonly string[]; kinds?: readonly DayEntryKind[] }): string[] {
+export function playProblems(p: DatedEntry, allowed: { sources: readonly string[]; kinds?: readonly DayEntryKind[]; covers?: readonly string[] }): string[] {
   const out: string[] = [];
   const e = p.entry;
   if (!DAY.test(p.date) || Number.isNaN(Date.parse(`${p.date}T12:00:00Z`))) out.push(`date ${p.date} isn't a day`);
@@ -82,6 +91,17 @@ export function playProblems(p: DatedEntry, allowed: { sources: readonly string[
     if (v !== undefined && (typeof v !== "number" || !Number.isFinite(v) || v < 0)) out.push(`${k} isn't a number of 0 or more`);
   }
   if (e.url !== undefined && !/^https?:\/\//.test(e.url)) out.push("url isn't a web link");
+  if (e.image !== undefined) {
+    let host = "";
+    try {
+      const u = new URL(e.image);
+      if (u.protocol === "https:") host = u.hostname;
+    } catch {
+      // not an address
+    }
+    if (!host) out.push("image isn't an https address");
+    else if (!allowed.covers?.some((h) => (h.startsWith(".") ? host.endsWith(h) : host === h))) out.push(`image isn't on a host the manifest lists in covers (${(allowed.covers ?? []).join(", ") || "none"})`);
+  }
   if (e.at !== undefined && Number.isNaN(Date.parse(e.at))) out.push("at isn't a time");
   if (e.hours !== undefined && (!Array.isArray(e.hours) || e.hours.length !== 24)) out.push("hours isn't 24 counts");
   return out;
@@ -89,3 +109,17 @@ export function playProblems(p: DatedEntry, allowed: { sources: readonly string[
 
 /** The `day_entries.source` values a source writes: its storage key, then `writes`. */
 export const playSources = (storageKey: string, meta: Pick<PlaysMeta, "writes"> | undefined): string[] => [storageKey, ...Object.keys(meta?.writes ?? {})];
+
+/**
+ * A game's running total as its played entry's subtitle, after its platform when the source names one:
+ * "Mega Drive · 12.5 hours in total", "1 hour in total", "45 minutes in total". The note is left for the owner's words.
+ * Every games source writes it this way, so Days reads the same for each.
+ */
+export function playedSubtitle(minutesTotal: number | undefined, platform?: string): string | undefined {
+  const where = platform?.trim() || undefined;
+  if (minutesTotal === undefined || !Number.isFinite(minutesTotal) || minutesTotal < 0) return where;
+  const min = Math.round(minutesTotal);
+  const h = Math.round(min / 6) / 10;
+  const total = min < 60 ? `${min} ${min === 1 ? "minute" : "minutes"} in total` : `${h} ${h === 1 ? "hour" : "hours"} in total`;
+  return where ? `${where} · ${total}` : total;
+}

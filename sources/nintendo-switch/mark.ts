@@ -1,0 +1,2 @@
+// Nintendo Switch's mark, in the theme's ink: the two Joy-Con, drawn for Athena.
+export default `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10.6 1.2H8.2A5.4 5.4 0 0 0 2.8 6.6v10.8a5.4 5.4 0 0 0 5.4 5.4h2.4zM9 2.9v18.2h-.8a3.7 3.7 0 0 1-3.7-3.7V6.6a3.7 3.7 0 0 1 3.7-3.7zM6.8 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM13.4 1.2h2.4a5.4 5.4 0 0 1 5.4 5.4v10.8a5.4 5.4 0 0 1-5.4 5.4h-2.4zm3.8 11.6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>`;

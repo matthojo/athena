@@ -25,13 +25,13 @@ import { SOURCE_SHEETS } from "#sources/sheets";
 import { SOURCE_MANIFESTS } from "#sources/index";
 import { countWord, plural } from "../lib/format";
 import { ownerRegion } from "#lib/region";
-import { checkConnector, createConnector, deleteConnector, findConnectorAddress, signInConnector, updateConnector } from "../db/api";
+import { checkConnector, createConnector, deleteConnector, fetchConnectors, findConnectorAddress, signInConnector, updateConnector } from "../db/api";
 import { addressFields } from "./address-fields";
 import { connectionGets, connectionSignIn, connectionTitle, errorText, serviceLabel } from "../lib/connectors-ui";
 import { sourceOf } from "./account-panels";
 import { fileAccount, type SourceManifest } from "#lib/sources/types";
 import { CONNECTOR_CATEGORIES, CONNECTOR_PRESETS, RECIPES, directApi, ownClientName, presetFor, regionsLine, regionTier, type ConnectorPreset, type OAuthGrant, type OAuthTokenAuth } from "#lib/connector-presets";
-import { clientGuide, keyGuide, keyShape, serverPages, setupBlock } from "./setup-steps";
+import { appSignInGuide, appSignInNote, freshSignIn, showToggle, startsFresh, clientGuide, keyGuide, keyShape, serverPages, setupBlock } from "./setup-steps";
 import { closeThen, openConnected, type ConnectedContext } from "./account-connected";
 import type { Connector, ConnectorAuthType, ConnectorOAuthSettings, ConnectorsState, RecipeId } from "../types";
 import { goToSignIn } from "../lib/sign-in-redirect";
@@ -691,6 +691,11 @@ function showConnect(sheet: SheetHandle, body: HTMLElement, state: ConnectorsSta
 
   // ----- key (token services) -----
   const keyState = h("p", { class: "acct-key__state", role: "status" });
+  // App sign-in (lib/sources/app-sign-in.ts): the "key" is a code from the service's website, swapped on the server.
+  const appSign = isCustom ? null : (source?.appSignIn ?? null);
+  if (appSign) token.setAttribute("aria-label", `${preset.label} ${appSign.paste.toLowerCase()}`);
+  // A sign-in link the server makes fresh (Nintendo's): its ticket goes back with the paste.
+  const fresh = startsFresh(appSign) ? freshSignIn(preset.id, `${preset.label}'s sign-in page`) : null;
   const shape = keyShape(preset.id);
   // A username that goes with the key (iCloud: an Apple ID and an app-specific password), checked as a pair.
   const userSpec = preset.username;
@@ -719,11 +724,13 @@ function showConnect(sheet: SheetHandle, body: HTMLElement, state: ConnectorsSta
       username ? prop(userSpec!.label, username) : null,
       credSpec ? prop("Client ID", clientId) : null,
       credSpec ? prop("Client secret", clientSecret) : null,
-      prop(userSpec ? "Password" : credSpec ? "API key" : "Key", token),
+      prop(userSpec ? "Password" : credSpec ? "API key" : appSign ? appSign.paste : "Key", token),
       credSpec ? prop("Token URL", tokenUrl!) : null
     ),
     keyState
   );
+  // App sign-in: the code stays hidden like a password, with Show to check a paste.
+  if (appSign) token.after(showToggle(token, appSign.paste.toLowerCase()).el);
   for (const input of [token, username]) {
     input?.addEventListener("input", () => {
       keyState.textContent = "";
@@ -735,7 +742,7 @@ function showConnect(sheet: SheetHandle, body: HTMLElement, state: ConnectorsSta
     setTimeout(() => {
       const v = token.value.trim();
       if (!v) return;
-      if (shape && !shape.test.test(v)) return keyNote("warn", `That doesn't look like ${userSpec ? "an app-specific password" : `a ${preset.label} key`}. ${shape.hint}`);
+      if (shape && !shape.test.test(v)) return keyNote("warn", `That doesn't look like ${userSpec ? "an app-specific password" : `a ${preset.label} ${appSign ? appSign.paste.toLowerCase() : "key"}`}. ${shape.hint}`);
       if (username && !username.value.trim()) {
         keyNote("", `Add your ${userSpec!.label} and Athena checks both.`);
         username.focus();
@@ -747,6 +754,8 @@ function showConnect(sheet: SheetHandle, body: HTMLElement, state: ConnectorsSta
         gap.focus();
         return;
       }
+      // App sign-in: wait for Sign in, so the code can be checked with Show first.
+      if (appSign) return;
       // Fields come after the key (Octopus's meters): leave them to be filled in.
       if (!whose.missing() && (!isCustom || url.value.trim()) && !fields) form.requestSubmit();
     })
@@ -781,11 +790,18 @@ function showConnect(sheet: SheetHandle, body: HTMLElement, state: ConnectorsSta
     keyState.className = `acct-key__state${tone ? ` acct-key__state--${tone}` : ""}`;
     keyState.textContent = text;
   }
-  const keyGroup = section(
-    isCustom ? "Key" : userSpec ? "Your app-specific password" : `Your ${preset.label} key`,
-    setupBlock(keyGuide(preset, keyField)),
-    note(userSpec ? "Kept encrypted on Athena's server, with your Apple ID." : "Kept encrypted on Athena's server and never shown again.")
-  );
+  const keyGroup = appSign
+    ? section(
+        `Sign in to ${preset.label}`,
+        appSignInNote(appSign),
+        setupBlock(appSignInGuide(preset, keyField, fresh?.el)!),
+        note(`Athena swaps it for a sign-in it keeps encrypted on its server. The ${appSign.paste.toLowerCase()} itself isn't kept.`)
+      )
+    : section(
+        isCustom ? "Key" : userSpec ? "Your app-specific password" : `Your ${preset.label} key`,
+        setupBlock(keyGuide(preset, keyField)),
+        note(userSpec ? "Kept encrypted on Athena's server, with your Apple ID." : "Kept encrypted on Athena's server and never shown again.")
+      );
 
   // A step that opens a page on your own server (Mastodon) follows the address you type.
   if (keyGroup.querySelector("a[data-open-on]")) {
@@ -929,7 +945,7 @@ function showConnect(sheet: SheetHandle, body: HTMLElement, state: ConnectorsSta
     if (!isCustom && auth !== "oauth" && directApi({ provider: preset.id, auth_type: auth })) technical.hidden = true;
     if (switchAuth) switchAuth.textContent = auth === preset.auth ? (altAuth === "token" ? "Use an API key instead" : `Sign in with ${preset.label} instead`) : auth === "token" ? `Sign in with ${preset.label} instead` : "Use an API key instead";
     submit.textContent = files || (preset.live && auth === "none") ? `Add ${preset.label}` :
-      auth !== "oauth" || custom?.grant() === "client_credentials" ? (auth === "token" && !reusePair ? "Check and connect" : "Connect") : isCustom ? "Continue to sign in" : `Continue to ${preset.needsOwnClient ? ownClientName(preset) : preset.label}`;
+      auth !== "oauth" || custom?.grant() === "client_credentials" ? (auth === "token" && appSign ? "Sign in" : auth === "token" && !reusePair ? "Check and connect" : "Connect") : isCustom ? "Continue to sign in" : `Continue to ${preset.needsOwnClient ? ownClientName(preset) : preset.label}`;
   }
 
   const form: HTMLFormElement = h(
@@ -998,7 +1014,7 @@ function showConnect(sheet: SheetHandle, body: HTMLElement, state: ConnectorsSta
       return;
     }
     if (auth === "token" && !reusePair && !token.value.trim()) {
-      error.textContent = userSpec ? "Paste the app-specific password." : `Paste your ${preset.label} key.`;
+      error.textContent = userSpec ? "Paste the app-specific password." : appSign ? `Paste the ${appSign.paste.toLowerCase()} from ${preset.label}.` : `Paste your ${preset.label} key.`;
       token.focus();
       return;
     }
@@ -1009,8 +1025,9 @@ function showConnect(sheet: SheetHandle, body: HTMLElement, state: ConnectorsSta
     }
     submit.disabled = true;
     const was = submit.textContent;
-    submit.textContent = auth === "token" ? `Checking with ${checker}…` : "Connecting…";
-    if (auth === "token" && !reusePair) keyNote("", `Checking with ${checker}…`);
+    const checking = appSign ? `Signing in to ${preset.label}…` : `Checking with ${checker}…`;
+    submit.textContent = auth === "token" ? checking : "Connecting…";
+    if (auth === "token" && !reusePair) keyNote("", checking);
     let created: Connector | null = null;
     try {
       const payload: Record<string, unknown> = {
@@ -1024,6 +1041,7 @@ function showConnect(sheet: SheetHandle, body: HTMLElement, state: ConnectorsSta
       if (auth === "token" && reusePair && pairFrom) payload.key_from = pairFrom.id;
       else if (auth === "token") {
         payload.token = token.value.trim();
+        if (fresh?.ticket()) payload.sign_in_ticket = fresh.ticket();
         if (username) payload.username = username.value.trim();
         if (credSpec) Object.assign(payload, { client_id: clientId.value.trim(), client_secret: clientSecret.value.trim(), token_url: tokenUrl!.value.trim() });
       }
@@ -1054,6 +1072,15 @@ function showConnect(sheet: SheetHandle, body: HTMLElement, state: ConnectorsSta
       try {
         finished(await checkConnector(created.id));
       } catch (err) {
+        // Signed in, with something to do at the service first (no console linked): the sign-in is kept, and the
+        // account's page says what to do, with Check again.
+        const elsewhere = appSign?.elsewhere;
+        const kept = elsewhere?.length && opts.connected?.openAccount ? (await fetchConnectors().catch(() => null))?.connectors.find((x) => x.id === created!.id) : undefined;
+        if (kept?.detail_for_owner && elsewhere?.includes(kept.status_detail?.trim() ?? "")) {
+          const openAccount = opts.connected!.openAccount!;
+          closeThen(sheet.close, () => openAccount(kept.id));
+          return;
+        }
         await deleteConnector(created.id).catch(() => undefined);
         // The key may be fine and the address not (a Mastodon server that can't be found): say that, in the service's words.
         const said = errorText(err, "");
@@ -1062,13 +1089,16 @@ function showConnect(sheet: SheetHandle, body: HTMLElement, state: ConnectorsSta
         if (auth === "token" && fields && /can't find that/i.test(said)) throw new Error(said);
         const refusal = userSpec
           ? `${checker} didn't accept that. Check your ${userSpec.label}, and use an app-specific password, not your usual one.`
-          : `${isCustom ? "The server" : preset.label} didn't accept that key. Check you copied all of it.`;
-        // A preset set out as data (Plex, Jellyfin) says exactly what was wrong: the key, the address, or a server Athena can't reach.
-        throw Object.assign(new Error(auth === "token" ? (reusePair || preset.setup ? errorText(err, refusal) : refusal) : errorText(err, "Athena couldn't reach that server.")), { key: !reusePair });
+          : appSign
+            ? `${preset.label} didn't accept that sign-in. Get a new ${appSign.paste.toLowerCase()} and paste it straight away.`
+            : `${isCustom ? "The server" : preset.label} didn't accept that key. Check you copied all of it.`;
+        // A preset set out as data (Plex, Jellyfin) says exactly what was wrong: the key, the address, or a server Athena can't reach. So does App sign-in.
+        throw Object.assign(new Error(auth === "token" ? (reusePair || preset.setup || appSign ? errorText(err, refusal) : refusal) : errorText(err, "Athena couldn't reach that server.")), { key: !reusePair });
       }
     } catch (err) {
       const msg = errorText(err, "Couldn't add that account.");
-      if (auth === "token" && (err as { key?: boolean }).key) {
+      // App sign-in: a paste the service refused is said by the box, in its words (the server swaps it before saving).
+      if (auth === "token" && ((err as { key?: boolean }).key || appSign)) {
         keyNote("warn", msg);
         token.focus();
         token.select();

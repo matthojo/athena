@@ -7,9 +7,11 @@
  * image: it asks GET /api/art/:id, behind the app's token, and gets a copy
  * Athena keeps.
  *
- *  - Where art comes from (ArtHint, first that works wins): an image address
- *    an adapter returned (Letterboxd's poster in its RSS, Spotify's and
- *    Last.fm's album images), a link's own source's public art (its
+ *  - Where art comes from (ArtHint, first that works wins): the cover a
+ *    source sent with an entry and the entry keeps (EntryInput.image, from
+ *    the hosts its PlaysMeta.covers lists: Xbox, RetroAchievements, Steam),
+ *    an image address an adapter returned (Letterboxd's poster in its RSS,
+ *    Spotify's and Last.fm's album images), a link's own source's public art (its
  *    sources/<id>/art.ts: a Steam header, a Spotify cover, a Letterboxd
  *    poster, a YouTube thumbnail), a thumbnail on the owner's own
  *    Plex or Jellyfin server, and a lookup by name: an ISBN, a book's
@@ -43,7 +45,8 @@ import { VIDEO_SOURCES } from "./capabilities/library-registry";
 import { SOURCE_ART } from "../sources/art";
 import { SOURCE_MANIFESTS } from "../sources/index";
 import { artQueryKey, artQueryKind, hostListed, type ArtMeta, type ArtQuery, type LookupKit } from "./capabilities/art";
-import type { CapabilityMeta } from "./sources/types";
+import { storageKeyOf, type CapabilityMeta } from "./sources/types";
+import type { PlaysMeta } from "./capabilities/plays";
 import type { CapabilityImplementations, SourceServer } from "../netlify/lib/sources";
 import type {} from "./capabilities/art.server";
 import type {} from "./capabilities/metadata.server";
@@ -66,7 +69,8 @@ export interface ArtRef {
 
 /** Where an entry's art might come from. The first that gives an image wins. */
 export type ArtHint =
-  | { url: string }
+  /** An image address. With `hosts`, fetched from those hosts only (a played entry's cover, from its source's PlaysMeta.covers). */
+  | { url: string; hosts?: readonly string[] }
   /** A source's own public art for one of its links (sources/<id>/art.ts): `lookup` is the source id, `ref` what it read from the link. */
   | { lookup: string; ref: string }
   | { own: { url: string; headers?: Record<string, string>; key: string } }
@@ -541,7 +545,7 @@ export async function fetchTry(x: ArtTry, art: ReadonlyMap<string, Lookup<"art">
       const url = await l.implementation.image(hint as ArtQuery, lookupKit(x.via));
       return url ? await safeFetch(url, { hosts: l.meta.images }) : null;
     }
-    if ("url" in hint) return await safeFetch(hint.url);
+    if ("url" in hint) return await safeFetch(hint.url, hint.hosts ? { hosts: hint.hosts } : {});
     if ("lookup" in hint) {
       const l = SOURCE_ART[hint.lookup];
       return l ? await l.fetch(hint.ref, ART_KIT) : null;
@@ -720,6 +724,8 @@ export interface DayEntryLike {
   title: string;
   subtitle?: string;
   url?: string;
+  /** The cover address the source sent with it (EntryInput.image), fetched from the hosts its manifest lists for covers. */
+  image?: string;
   art?: ArtRef;
 }
 
@@ -753,11 +759,34 @@ export function linkHints(url: string | null | undefined, kind: string): ArtHint
   });
 }
 
+/** The hosts a source's covers are on (PlaysMeta.covers in lib/capabilities/plays.ts), by the source an entry names. */
+export function coverHosts(source: string): readonly string[] {
+  const m = SOURCE_MANIFESTS.find((x) => storageKeyOf(x.id) === source);
+  return (m?.capabilities.plays as PlaysMeta | undefined)?.covers ?? [];
+}
+
+/** An entry's own cover as a hint, when it's https on one of its source's cover hosts; null otherwise. */
+export function coverHint(e: Pick<DayEntryLike, "source" | "image">): ArtHint | null {
+  if (!e.image) return null;
+  const hosts = coverHosts(e.source);
+  let url: URL;
+  try {
+    url = new URL(e.image);
+  } catch {
+    return null;
+  }
+  if (!hosts.length || url.protocol !== "https:" || url.username || url.password || (url.port && url.port !== "443") || !hostListed(url.hostname.toLowerCase(), hosts)) return null;
+  return { url: url.toString(), hosts };
+}
+
 /** The hints for one day entry, best first. */
 export function dayEntryHints(e: DayEntryLike, extra: ArtExtras = {}): ArtHint[] {
   if (!ART_KINDS.includes(e.kind)) return [];
   const hints: ArtHint[] = [];
   if (extra.own?.url && extra.own.key) hints.push({ own: extra.own });
+  // The cover the source sent with the entry: Xbox's title image, RetroAchievements' box art, Steam's header.
+  const cover = coverHint(e);
+  if (cover) hints.push(cover);
   if (extra.image && artUrlAllowed(extra.image)) hints.push({ url: extra.image });
   // From the entry's own link, no key needed: Spotify's oEmbed, a Letterboxd film page, a Steam header.
   hints.push(...linkHints(e.url, e.kind));

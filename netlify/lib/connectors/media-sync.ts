@@ -34,7 +34,7 @@
  */
 import { createHash } from "node:crypto";
 import { WORDS, statKey, type Word } from "#lib/activity-words";
-import { getConnector, getConnectorWithSecrets, listCollections, listConnectors, type Collection, type Connector, type ConnectorSecrets, type RunStatsJson } from "#lib/connectors";
+import { getConnector, getConnectorWithSecrets, listCollections, listConnectors, setConnectorStatus, type Collection, type Connector, type ConnectorSecrets, type RunStatsJson } from "#lib/connectors";
 import { getOwnerTimeZone, q } from "#lib/db";
 import { addDays, zonedToInstant, zonedToday } from "#lib/dates";
 import type { HealthDay } from "#lib/health";
@@ -47,6 +47,7 @@ import { SOURCE_MANIFESTS } from "#sources/index";
 import { SOURCE_SERVERS } from "#sources/server";
 import { capabilityOf } from "../sources";
 import { connectionFor } from "#lib/sources/types";
+import { waitsElsewhere } from "#lib/sources/app-sign-in";
 import { MUSIC_ORDER, writesWhole } from "#lib/capabilities/plays-registry";
 import { playSlot } from "./media-recent";
 import { errorDetail } from "#lib/error-detail";
@@ -245,9 +246,13 @@ export function allowsRecent(connector: Pick<Connector, "provider" | "auth_type"
 
 const checkedBy = (all: Collection[], id: string) => all.filter((c) => c.recipe === RECIPE && c.enabled && c.connector_ids.includes(id));
 
-/** Is it checked: connected, in an enabled Plays and watches collection, and something allowed. */
+/** Flagged with something the owner fixes at the service (no console linked), not the sign-in: still checked, so it clears itself. */
+export const fixedElsewhere = (c: Pick<Connector, "provider" | "status" | "status_detail" | "detail_for_owner">): boolean =>
+  waitsElsewhere(c, SOURCE_MANIFESTS.find((m) => m.id === c.provider)?.appSignIn?.elsewhere);
+
+/** Is it checked: connected (or waiting on a fix at the service), in an enabled Plays and watches collection, and something allowed. */
 export function hourlyOn(connector: Connector, collections: Collection[]): boolean {
-  return checksHourly(connector) && connector.status === "connected" && checkedBy(collections, connector.id).length > 0 && allowsRecent(connector);
+  return checksHourly(connector) && (connector.status === "connected" || fixedElsewhere(connector)) && checkedBy(collections, connector.id).length > 0 && allowsRecent(connector);
 }
 
 /** Music read from somewhere better in the same collection, by the manifests' music ranks (Last.fm, ListenBrainz, Spotify). */
@@ -417,6 +422,8 @@ export async function syncRecent(connectorId: string, opts: SyncOptions): Promis
       if (r.newest !== undefined) st.last = Math.max(st.last ?? 0, r.newest);
     }
     await patchState(connectorId, { streams: streamsState, since_day: sinceDay, last_at: iso(), lease_until: undefined, resume_at: undefined, error: undefined });
+    // Fixed at the service since (a console linked): the account's flag goes.
+    if (fixedElsewhere(found.connector)) await setConnectorStatus(connectorId, "connected");
     out.days = privateDays ? [] : [...new Set(days)].filter((d) => d <= today).sort();
     console.log(`Athena your activity (${sync.source}): ${out.read} read, ${activityLine(out)}`);
     return out;
@@ -682,7 +689,7 @@ export async function runPlaysWatches(collection: Pick<Collection, "connector_id
     const c = await getConnector(id).catch(() => null);
     if (!c || !checksHourly(c)) continue;
     accounts++;
-    if (c.status === "needs_auth" || c.status === "pending") {
+    if ((c.status === "needs_auth" && !fixedElsewhere(c)) || c.status === "pending") {
       blocked.push(id);
       continue;
     }

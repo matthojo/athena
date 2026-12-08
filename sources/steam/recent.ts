@@ -1,5 +1,6 @@
 // Steam's hourly check: `<day>:<app id>`, minutes from the game's total the day before
 // (netlify/lib/connectors/activity-recent.ts).
+import { playedSubtitle } from "#lib/capabilities/plays";
 import { zonedToday } from "#lib/dates";
 import { activity, allRows, clean, hash, isoOf, num, stream, str, type Dated, type Row } from "#netlify/lib/connectors/activity-recent";
 
@@ -10,8 +11,10 @@ const appOf = (link: string | undefined) => (link ? /\/app\/(\d+)/.exec(link)?.[
 
 /**
  * Games last played since then: one played entry per game and day, its
- * total as the note, and minutes from the total at the end of the day
- * before. With no earlier total, no minutes (and no game_minutes_day).
+ * total as the subtitle ("12.5 hours in total"; entries from before kept it
+ * in the note), its header as the cover, and minutes from the total at the
+ * end of the day before. With no earlier total, no minutes (and no
+ * game_minutes_day).
  */
 export function steamRows(rows: Row[], memory: GameMemory): { entries: Dated[]; memory: GameMemory } {
   const next: GameMemory = { ...memory };
@@ -27,7 +30,7 @@ export function steamRows(rows: Row[], memory: GameMemory): { entries: Dated[]; 
     const before = !was ? null : was[0] < date ? was[1] : was[2];
     next[k] = [date, total, before];
     const minutes = before !== null && total >= before ? Math.round((total - before) * 60) : undefined;
-    entries.push({ date, entry: clean({ kind: "played", source: "steam", external_id: `${date}:${app}`, title, note: `${total} hours in total`, url: str(g.link), minutes }) });
+    entries.push({ date, entry: clean({ kind: "played", source: "steam", external_id: `${date}:${app}`, title, subtitle: playedSubtitle(Math.round(total * 60)), url: str(g.link), image: str(g.image), minutes }) });
   }
   return { entries, memory: next };
 }
