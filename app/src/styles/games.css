@@ -1,0 +1,807 @@
+/*
+ * Games (views/games.ts). House's cards and headline (house.css) carry the
+ * page; this adds the period row, the most played game, ranked bars, the
+ * platform split, the day list and the game sheet. Tokens only, both
+ * themes; series 1 for time, series 1–5 for platforms.
+ */
+
+.ga-periods {
+  margin-bottom: var(--space-sm);
+}
+
+.ga-periods .segmented__item[aria-checked="true"] {
+  color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--ink);
+}
+
+@media (hover: hover) {
+  .ga-periods .segmented__item:not([aria-checked="true"]):hover {
+    color: var(--ink);
+  }
+}
+
+.ga-page {
+  max-width: 1040px;
+}
+
+.ga-page.is-entering .ga-grid {
+  animation: ga-in var(--dur-base) var(--ease-out) both;
+}
+
+@keyframes ga-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ga-page.is-entering .ga-grid {
+    animation: none;
+  }
+}
+
+.ga-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-md);
+}
+
+.ga-col {
+  display: contents;
+}
+
+.ga-card--games { order: 1; }
+.ga-card--platforms { order: 2; }
+.ga-card--recent { order: 3; }
+
+@media (min-width: 900px) {
+  .ga-col {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-lg);
+    min-width: 0;
+  }
+  .ga-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-lg);
+    align-items: start;
+  }
+  .ga-hero,
+  .ga-card--feature,
+  .ga-timeline,
+  .ga-quiet {
+    grid-column: 1 / -1;
+  }
+}
+
+.ga-card__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.ga-ico {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.ga-ico--lg {
+  width: 26px;
+  height: 26px;
+}
+
+/* ---------- The headline ---------- */
+
+.ga-hero {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-2xs) 0 var(--space-xs);
+}
+
+/* "12h 40m": the figures big, the units small and close to them. */
+.ga-big {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.08em;
+}
+
+.ga-big .ga-unit {
+  font-size: var(--text-title);
+  font-weight: var(--weight-semibold);
+  color: var(--ink-2);
+}
+
+.ga-big .ga-unit + .tc-headline__big {
+  margin-left: 0.22em;
+}
+
+.ga-hero__line {
+  margin: 0;
+  max-width: 62ch;
+  color: var(--ink-2);
+  font-size: var(--text-ui);
+  line-height: var(--leading-body);
+  text-wrap: pretty;
+}
+
+.ga-hero__note {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--text-meta);
+}
+
+.ga-chip {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: var(--space-2xs);
+  padding: var(--space-3xs) calc(9 * var(--space-px));
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklch, var(--chart-1) 12%, var(--surface));
+  color: color-mix(in oklch, var(--chart-1) 78%, var(--ink));
+  font-size: var(--text-meta);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.ga-chip.is-same {
+  background: var(--sunken);
+  color: var(--ink-2);
+}
+
+/* The chip and, when the history starts partway through the span before, a plain note beside it. */
+.ga-compare {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: center;
+  gap: var(--space-3xs) var(--space-xs);
+}
+
+.ga-compare__note {
+  color: var(--ink-3);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-regular);
+  letter-spacing: 0;
+}
+
+/* ---------- The most played ---------- */
+
+.ga-feature {
+  --ga-tone: var(--chart-1);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-md);
+  width: 100%;
+  padding: var(--space-sm);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: color-mix(in oklch, var(--ga-tone) 7%, var(--surface));
+  box-shadow: var(--shadow-card);
+  color: inherit;
+  text-align: left;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .ga-feature:hover {
+    background: color-mix(in oklch, var(--ga-tone) 11%, var(--surface));
+  }
+  .ga-feature:hover .ga-feature__art {
+    transform: scale(1.015);
+  }
+}
+
+.ga-feature:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.ga-feature__art-wrap {
+  display: block;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  box-shadow: 0 0 0 1px var(--line), 0 14px 28px -18px var(--mu-album-art-shadow);
+}
+
+.ga-feature__art {
+  display: block;
+  width: 100%;
+  transition: transform var(--dur-base) var(--ease-out);
+}
+
+.ga-feature__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+  min-width: 0;
+  padding: 0 var(--space-2xs) var(--space-2xs);
+}
+
+.ga-feature__eyebrow {
+  color: var(--ink-3);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-medium);
+}
+
+.ga-feature__title {
+  font-family: var(--font-display);
+  font-size: var(--text-title);
+  font-weight: var(--weight-semibold);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.ga-feature__meta {
+  color: var(--ink-2);
+  font-size: var(--text-small);
+}
+
+.ga-feature__stat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2xs) var(--space-xs);
+  margin-top: var(--space-xs);
+}
+
+.ga-feature__time {
+  font-size: var(--text-heading);
+  font-weight: var(--weight-semibold);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.ga-feature__share {
+  color: var(--ink-2);
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.ga-meter {
+  display: block;
+  height: 6px;
+  margin-top: var(--space-xs);
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklch, var(--ink) 8%, transparent);
+  overflow: hidden;
+}
+
+.ga-meter__fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--chart-1);
+}
+
+@media (min-width: 640px) {
+  .ga-feature {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-lg);
+  }
+  .ga-feature__body {
+    padding: var(--space-sm) var(--space-md) var(--space-sm) 0;
+  }
+}
+
+/* ---------- The timeline ---------- */
+
+.ga-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs-xs);
+  color: var(--ink-3);
+  font-size: var(--text-meta);
+  white-space: nowrap;
+}
+
+.ga-legend__line {
+  width: 14px;
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--ink-3);
+  opacity: 0.7;
+}
+
+/* ---------- Also played: ranked bars ---------- */
+
+.ga-ranks {
+  display: flex;
+  flex-direction: column;
+  margin: 0 calc(-1 * var(--space-xs));
+  padding: 0;
+  list-style: none;
+}
+
+.ga-rank {
+  display: grid;
+  grid-template-columns: 1.5em 64px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-sm);
+  width: 100%;
+  min-height: 56px;
+  padding: var(--space-xs);
+  border-radius: var(--radius-sm);
+  text-align: left;
+  color: inherit;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .ga-rank:hover {
+    background: var(--sunken);
+  }
+}
+
+.ga-rank:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+}
+
+.ga-rank__n {
+  color: var(--ink-3);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.ga-rank__art,
+.ga-day__art,
+.ga-sheet__art {
+  overflow: hidden;
+}
+
+.ga-rank__art {
+  width: 64px;
+  border-radius: var(--radius-xs);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.ga-rank__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+  min-width: 0;
+}
+
+.ga-rank__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.ga-rank__name {
+  overflow: hidden;
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ga-rank__time {
+  flex: none;
+  color: var(--ink-2);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.ga-rank__sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-xs);
+  color: var(--ink-3);
+  font-size: var(--text-meta);
+  white-space: nowrap;
+}
+
+/* Platforms, then "since October 2026": wraps rather than cut what the time covers. */
+.ga-rank__where {
+  white-space: normal;
+}
+
+.ga-rank__flag {
+  flex: none;
+  color: var(--ink-3);
+  font-style: italic;
+}
+
+.ga-rank__track {
+  display: block;
+  height: 5px;
+  margin-top: var(--space-3xs);
+  border-radius: var(--radius-pill);
+  background: var(--sunken);
+  overflow: hidden;
+}
+
+.ga-rank__fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklch, var(--chart-1) 62%, var(--surface));
+}
+
+/* No time recorded: the bar shows days, hatched, so it never reads as time. */
+.ga-rank__track.is-untimed .ga-rank__fill {
+  background: repeating-linear-gradient(135deg, color-mix(in oklch, var(--chart-1) 45%, var(--surface)) 0 3px, transparent 3px 6px);
+}
+
+/* ---------- Platforms ---------- */
+
+.ga-split {
+  display: flex;
+  gap: calc(3 * var(--space-px));
+  height: 12px;
+  margin: var(--space-2xs) 0 var(--space-xs);
+}
+
+.ga-split__seg {
+  flex-basis: 0;
+  min-width: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--ga-c);
+}
+
+.ga-platforms {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ga-platform {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 48px;
+  padding: var(--space-2xs) 0;
+}
+
+.ga-platform + .ga-platform {
+  border-top: 1px solid var(--line);
+}
+
+.ga-platform__dot {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ga-c);
+}
+
+.ga-platform__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ga-platform__name {
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+}
+
+.ga-platform__sub {
+  color: var(--ink-3);
+  font-size: var(--text-meta);
+}
+
+.ga-platform__value {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.ga-platform__share {
+  color: var(--ink-3);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-regular);
+}
+
+/* ---------- Recently played ---------- */
+
+.ga-days {
+  display: flex;
+  flex-direction: column;
+  margin: 0 calc(-1 * var(--space-xs));
+  padding: 0;
+  list-style: none;
+}
+
+.ga-days > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.ga-day {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  width: 100%;
+  min-height: 56px;
+  padding: var(--space-xs);
+  border-radius: var(--radius-sm);
+  color: inherit;
+  text-decoration: none;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .ga-day:hover {
+    background: var(--sunken);
+  }
+}
+
+.ga-day:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+}
+
+.ga-day__art {
+  width: 56px;
+  flex: none;
+  border-radius: var(--radius-xs);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.ga-day__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ga-day__when {
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+}
+
+.ga-day__who {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: var(--text-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ga-day__time {
+  flex: none;
+  color: var(--ink-2);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.ga-day__go {
+  width: 16px;
+  height: 16px;
+  color: var(--ink-3);
+}
+
+.ga-more {
+  align-self: flex-start;
+  margin: calc(-1 * var(--space-2xs)) 0 0 calc(-1 * var(--space-xs));
+}
+
+/* ---------- Empty and loading ---------- */
+
+.ga-empty {
+  max-width: 560px;
+}
+
+.ga-quiet {
+  padding-top: var(--space-md);
+}
+
+.ga-empty__icon {
+  display: inline-grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: var(--space-sm);
+  border-radius: 50%;
+  background: var(--sunken);
+  color: var(--ink-2);
+}
+
+.ga-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.ga-sk {
+  display: block;
+  border-radius: var(--radius-lg);
+}
+
+.ga-sk--hero {
+  height: 96px;
+  max-width: 420px;
+}
+
+.ga-sk--feature {
+  height: 260px;
+}
+
+.ga-sk--card {
+  height: 220px;
+}
+
+.ga-sk--sheet {
+  height: 240px;
+}
+
+/* ---------- The game sheet ---------- */
+
+.ga-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding-bottom: var(--space-md);
+}
+
+.ga-sheet__art {
+  width: 100%;
+  /* On a wide sheet the cover stays a header, so the figures stay in view. */
+  max-width: 480px;
+  border-radius: var(--radius-md);
+  box-shadow: 0 0 0 1px var(--line), 0 14px 28px -18px var(--mu-sheet-art-shadow);
+}
+
+.ga-sheet__words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3xs);
+}
+
+/* The figure, then what it covers; on a narrow sheet "since October 2026" moves down as one piece. */
+.ga-sheet__big {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.35em;
+  margin: 0;
+  font-size: var(--text-heading);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* "since October 2026": what the figure covers, quieter than the figure. */
+.ga-sheet__since {
+  white-space: nowrap;
+  color: var(--ink-2);
+  font-size: var(--text-ui);
+  font-weight: var(--weight-medium);
+}
+
+.ga-sheet__meta {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--text-small);
+}
+
+.ga-sheet__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: var(--space-xs);
+  margin: 0;
+}
+
+.ga-sheet__facts > div {
+  padding: var(--space-sm);
+  border-radius: var(--radius-md);
+  background: var(--sunken);
+}
+
+.ga-sheet__facts dt {
+  color: var(--ink-3);
+  font-size: var(--text-meta);
+}
+
+.ga-sheet__facts dd {
+  margin: var(--space-3xs) 0 0;
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+}
+
+.ga-sheet__link {
+  display: flex;
+  flex-direction: column;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong, var(--line));
+  text-underline-offset: 3px;
+}
+
+.ga-sheet__when {
+  color: var(--ink-3);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-regular);
+}
+
+.ga-sheet__sub {
+  margin: 0 0 calc(-1 * var(--space-xs));
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+}
+
+.ga-sheet__chart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.ga-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ga-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs-xs);
+  padding: var(--space-2xs) var(--space-xs-sm);
+  border-radius: var(--radius-pill);
+  background: var(--sunken);
+  font-size: var(--text-small);
+}
+
+.ga-pill__n {
+  color: var(--ink-3);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.ga-sheet__ask {
+  align-self: flex-start;
+}
+
+/* ---------- Platform marks ---------- */
+
+/* A platform's name after its source's mark (components/platform-mark.ts), the mark sized to the line's text. */
+.ga-plat {
+  white-space: nowrap;
+}
+
+.platform-mark {
+  display: inline-block;
+  width: 1.05em;
+  height: 1.05em;
+  margin-right: 0.3em;
+  vertical-align: -0.17em;
+}
+
+.ga-since {
+  white-space: nowrap;
+}
+
+.platform-mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* A mark in its brand's own colour (Xbox's green) is lifted on the dark theme, so it reads on a dark card. */
+:root:where([data-scheme="dark"]) .platform-mark--brand svg {
+  filter: brightness(1.55) saturate(1.1);
+}

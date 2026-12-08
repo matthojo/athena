@@ -16,6 +16,7 @@ import type { Connector, ConnectorSecrets } from "#lib/connectors";
 import type { StoredTokens } from "./tool-kit";
 import type { CalendarChoice } from "./calendar-choice";
 import type { MailAccount } from "./mail-guard";
+import type { AppSignIn } from "#lib/sources/app-sign-in";
 import { SOURCE_SERVERS } from "#sources/server";
 
 /** A tool as the account offers it: what Claude reads and what the owner sees. */
@@ -38,6 +39,11 @@ export interface DirectAccount {
   calendars?(): Promise<CalendarChoice[]>;
   /** Gmail and Outlook mail: labels for the owner's rules, the rules' preview, and what they kept out (mail-guard.ts). */
   mail?: MailAccount;
+  /**
+   * Consoles (Nintendo Switch): the account's players, for the owner to choose whose play counts on the account's
+   * page. Names go to that page only, never to a tool's answer. The ones switched off are kept in the account's `scope`.
+   */
+  players?(): Promise<Array<{ id: string; name: string }>>;
 }
 
 /** One meter (or the like) to pick: which group it fills and with what. */
@@ -86,6 +92,11 @@ export interface DirectAdapter {
    * reaches exchangeCode as `code`.
    */
   beginSignIn?(input: { client: { client_id: string; client_secret?: string }; redirectUri: string; state: string }): Promise<{ url: string; verifier: string }>;
+  /**
+   * App sign-in (lib/sources/app-sign-in.ts): for a service with no developer API, the code the owner pastes swapped
+   * for tokens, and those tokens refreshed. The account is auth_type "token"; open it with AppSignInSession.
+   */
+  appSignIn?: AppSignIn;
   /** The callback's code, swapped for tokens (stored sealed by the caller). */
   exchangeCode?(input: { code: string; redirectUri: string; verifier: string; scope: string; client: { client_id: string; client_secret?: string } }): Promise<StoredTokens>;
   /**

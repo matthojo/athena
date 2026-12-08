@@ -100,6 +100,7 @@ const TOOL_WORDS: Record<string, string> = {
   find_todos: "Find to-dos",
   money: "Look up spending",
   weather: "Check the weather",
+  games: "Look at your games",
   flight_status: "Check a flight",
   train_status: "Check a train",
   add_todo: "Add a to-do",

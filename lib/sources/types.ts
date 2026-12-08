@@ -19,6 +19,7 @@
  *    stored per source and secrets sealed (netlify/lib/source-settings.ts).
  *  - directions: for a maps app, the links that open a spot in it and give directions to it (lib/embeds.ts).
  *  - airports: airports and airlines live flight times know (lib/capabilities/airports.ts). sources/general/ lists them.
+ *  - appSignIn: a service with no developer API, read by signing in as its own apps do (lib/sources/app-sign-in.ts).
  *
  * sources/index.ts lists every manifest; `npm run sources:index` writes it.
  */
@@ -209,7 +210,29 @@ export interface GuideStep {
   openOn?: string;
   copy?: "redirect" | "host";
   fields?: "id" | "secret" | "both" | "key";
+  /** App sign-in with a `start` (lib/sources/app-sign-in.ts): Open goes to a sign-in link Athena's server makes fresh. */
+  start?: true;
 }
+/**
+ * App sign-in (lib/sources/app-sign-in.ts): the owner pastes a code from the service's website, and Athena keeps the
+ * sign-in it's swapped for. The account is stored as auth_type "token".
+ */
+export interface AppSignInMeta {
+  /** How long a sign-in usually lasts, in days, when the service ends it. Athena reminds the owner a week before, and on the day. */
+  lastsDays?: number;
+  /** One sentence on what the owner takes on: the service can change this without notice. */
+  owner: string;
+  /** How to get the code. The paste box goes in the step with `fields: "key"`, else in a last "Paste it here". */
+  steps: GuideStep[];
+  /** What the paste box is called: "Code", "Link". */
+  paste: string;
+  /**
+   * The source's own sentences for something the owner fixes outside Athena, not the sign-in ("link a console"): the
+   * account's page shows one with Check again, not the steps to sign in again.
+   */
+  elsewhere?: readonly string[];
+}
+
 export interface SetupGuideMeta {
   steps: GuideStep[];
   heads_up?: string;
@@ -428,6 +451,8 @@ export interface SourceManifest extends ConnectorPreset {
   calls?: string[];
   /** Airports and airlines for live flight times (lib/capabilities/airports.ts). */
   airports?: AirportsMeta;
+  /** Read by signing in as the service's own apps do, with a code the owner pastes (lib/sources/app-sign-in.ts). */
+  appSignIn?: AppSignInMeta;
 }
 
 /** Rows of "IATA ICAO lat lon|name|city|other names", one airport a line, and airlines' IATA → ICAO designators. */

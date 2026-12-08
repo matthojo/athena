@@ -41,6 +41,7 @@ export type ViewId =
   | "admin"
   | "reading"
   | "music"
+  | "games"
   | "work"
   | "goals"
   | "review"

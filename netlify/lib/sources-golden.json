@@ -1602,6 +1602,145 @@
    "help": "Put your profile address in URL. For Token, get a key at steamcommunity.com/dev/apikey (any domain name works). Steam shows nothing for a private profile, even to your own key, so set Game details to Public in your Steam privacy settings."
   },
   {
+   "id": "xbox",
+   "label": "Xbox",
+   "tagline": "What you played, and for how long",
+   "icon": "game",
+   "category": "entertainment",
+   "url": "https://titlehub.xboxlive.com",
+   "auth": "oauth",
+   "scope": "XboxLive.signin offline_access",
+   "needsOwnClient": true,
+   "ownClientLabel": "Microsoft",
+   "clientIdHint": "Application (client) ID",
+   "readTools": [
+    "recently_played",
+    "played_games"
+   ],
+   "recipes": [
+    "life-log",
+    "plays-watches",
+    "custom"
+   ],
+   "help": "Sign in with the Microsoft account your gamertag is on. Athena reads which games you played and for how long, on console, PC and cloud, and never your achievements, friends or messages. One Microsoft app covers Outlook and Xbox. Microsoft offers no official way to read play time, so Athena reads what the Xbox app reads. If Microsoft changes that, this could stop working."
+  },
+  {
+   "id": "playstation",
+   "label": "PlayStation",
+   "tagline": "What you played, and for how long",
+   "icon": "game",
+   "category": "entertainment",
+   "url": "https://ca.account.sony.com",
+   "auth": "token",
+   "scope": "",
+   "readTools": [
+    "recently_played",
+    "played_games"
+   ],
+   "recipes": [
+    "life-log",
+    "plays-watches",
+    "custom"
+   ],
+   "help": "Sign in at playstation.com, open Sony's code page in the same browser, and paste the code it shows. Athena reads which PS4 and PS5 games you played and for how long, never trophies, friends or messages. Sony can change or stop this without notice.",
+   "appSignIn": {
+    "lastsDays": 60,
+    "owner": "Sony doesn't offer other apps a way to read your play time, so Athena signs in the way the PlayStation App does. Sony can change or stop this without notice.",
+    "paste": "Code",
+    "steps": [
+     {
+      "title": "Sign in at playstation.com",
+      "sub": "Use the account you play on.",
+      "open": "https://www.playstation.com/"
+     },
+     {
+      "title": "Open Sony's code page",
+      "sub": "In the same browser. It shows “npsso” and a long code.",
+      "open": "https://ca.account.sony.com/api/v1/ssocookie"
+     },
+     {
+      "title": "Copy the code and paste it here",
+      "sub": "The 64 letters and numbers in quotes, or the whole line. Treat the code like a password.",
+      "fields": "key"
+     }
+    ]
+   }
+  },
+  {
+   "id": "nintendo-switch",
+   "label": "Nintendo Switch",
+   "tagline": "What you played, and for how long",
+   "icon": "game",
+   "category": "entertainment",
+   "url": "https://app.lp1.znma.srv.nintendo.net",
+   "auth": "token",
+   "scope": "",
+   "readTools": [
+    "recently_played",
+    "played_games"
+   ],
+   "recipes": [
+    "life-log",
+    "plays-watches",
+    "custom"
+   ],
+   "help": "Athena reads how long each game was played each day, from Nintendo Switch Parental Controls. Set up Parental Controls and link your console first: without it, Nintendo keeps no daily play time. Athena never changes your settings, and never reads friends or messages. Nintendo can change how this works without notice.",
+   "appSignIn": {
+    "elsewhere": [
+     "Nintendo only keeps play time for a console linked to Parental Controls. Link yours in the Nintendo Switch Parental Controls app, then check again."
+    ],
+    "owner": "Nintendo can change how this works without notice. If it does, reading stops until Athena is updated.",
+    "paste": "Link",
+    "steps": [
+     {
+      "title": "Link your console to Parental Controls",
+      "sub": "Nintendo only keeps daily play time for a console linked in its Parental Controls app. Already done? Skip this.",
+      "open": "https://www.nintendo.com/switch/parental-controls/"
+     },
+     {
+      "title": "Sign in to your Nintendo Account",
+      "sub": "Use the account you set up Parental Controls with.",
+      "start": true
+     },
+     {
+      "title": "Copy the link on “Select this person”",
+      "sub": "Don't tap it. Press and hold it on a phone, or right-click it on a computer, then choose Copy Link."
+     },
+     {
+      "title": "Paste the link here",
+      "fields": "key"
+     }
+    ]
+   }
+  },
+  {
+   "id": "retroachievements",
+   "label": "RetroAchievements",
+   "tagline": "Retro games you played, and for how long",
+   "icon": "game",
+   "category": "entertainment",
+   "url": "",
+   "urlHint": "Your username",
+   "address": {
+    "section": "Your RetroAchievements",
+    "label": "Username",
+    "missing": "Add your RetroAchievements username.",
+    "text": true
+   },
+   "auth": "token",
+   "scope": "",
+   "readTools": [
+    "recently_played",
+    "played_games"
+   ],
+   "recipes": [
+    "life-log",
+    "plays-watches",
+    "custom"
+   ],
+   "help": "The name you sign in with. Athena reads which games you played and for how long. It doesn't read your achievements."
+  },
+  {
    "id": "icloud-calendar",
    "label": "iCloud Calendar",
    "tagline": "Events, attendees and notes",
@@ -4355,6 +4494,110 @@
    ],
    "backfill": null,
    "recent": "steam"
+  },
+  {
+   "provider": "xbox",
+   "auth_type": "oauth",
+   "google_route": null,
+   "adapter": "xbox",
+   "directApi": true,
+   "tools": [
+    "recently_played",
+    "played_games"
+   ],
+   "backfill": null,
+   "recent": "xbox"
+  },
+  {
+   "provider": "xbox",
+   "auth_type": "oauth",
+   "google_route": "mcp",
+   "adapter": "xbox",
+   "directApi": true,
+   "tools": [
+    "recently_played",
+    "played_games"
+   ],
+   "backfill": null,
+   "recent": "xbox"
+  },
+  {
+   "provider": "playstation",
+   "auth_type": "token",
+   "google_route": null,
+   "adapter": "playstation",
+   "directApi": true,
+   "tools": [
+    "recently_played",
+    "played_games"
+   ],
+   "backfill": null,
+   "recent": "playstation"
+  },
+  {
+   "provider": "playstation",
+   "auth_type": "token",
+   "google_route": "mcp",
+   "adapter": "playstation",
+   "directApi": true,
+   "tools": [
+    "recently_played",
+    "played_games"
+   ],
+   "backfill": null,
+   "recent": "playstation"
+  },
+  {
+   "provider": "nintendo-switch",
+   "auth_type": "token",
+   "google_route": null,
+   "adapter": "nintendo-switch",
+   "directApi": true,
+   "tools": [
+    "recently_played",
+    "played_games"
+   ],
+   "backfill": null,
+   "recent": "nintendo-switch"
+  },
+  {
+   "provider": "nintendo-switch",
+   "auth_type": "token",
+   "google_route": "mcp",
+   "adapter": "nintendo-switch",
+   "directApi": true,
+   "tools": [
+    "recently_played",
+    "played_games"
+   ],
+   "backfill": null,
+   "recent": "nintendo-switch"
+  },
+  {
+   "provider": "retroachievements",
+   "auth_type": "token",
+   "google_route": null,
+   "adapter": "retroachievements",
+   "directApi": true,
+   "tools": [
+    "recently_played",
+    "played_games"
+   ],
+   "backfill": null,
+   "recent": "retroachievements"
+  },
+  {
+   "provider": "retroachievements",
+   "auth_type": "token",
+   "google_route": "mcp",
+   "adapter": "retroachievements",
+   "directApi": true,
+   "tools": [
+    "recently_played",
+    "played_games"
+   ],
+   "backfill": null,
+   "recent": "retroachievements"
   },
   {
    "provider": "icloud-calendar",

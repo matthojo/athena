@@ -911,6 +911,7 @@ CREATE TABLE day_entries (
   minutes INT CHECK (minutes IS NULL OR minutes >= 0),
   art JSONB,
   hours TEXT,                -- plays per local hour, 24 counts as sealed JSON (migration 0062)
+  image TEXT,                -- the source's own cover address, sealed (migration 0110)
   position INT NOT NULL DEFAULT 0,
   folded_into UUID REFERENCES day_entries(id) ON DELETE SET NULL,
   collection TEXT,

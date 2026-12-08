@@ -374,3 +374,17 @@ test("an AI check: Jev reads the note and the run takes its branch; a try asks t
   assert.equal(none.status, "done");
   assert.equal(empty.lines.find((l) => l.step_id === "meet")?.line, "No: nothing was found for the note");
 });
+
+test("a look at your games: Ask's games tool runs with the step's period, and what it found reaches a later step", async () => {
+  const found = JSON.stringify({ ref: "games:week", time: "6h 20m", minutes: 380, days_played: 4, games: 3, top_games: [{ title: "Lumen Drift", time: "3h" }] });
+  const { fx, calls } = fakes({ runTool: async (name, input) => (calls.push(["tool", { name, input }]), { result: found, changes: [] }) });
+  const games: FlowStep = { id: "played", title: null, kind: "tool", tool: "games", input: { period: ["week"] }, go: "auto", gives: [{ key: "result", label: "what it found", kind: "text" }] };
+  const tell: FlowStep = { id: "tell", title: null, kind: "notify", text: ["Your week of games: ", { from: "played", key: "result" }] };
+  const flow = flowOf([games, tell], { trigger: { kind: "schedule", days: [0], time: "18:00" }, trigger_gives: [] });
+  const state = emptyState({});
+  assert.deepEqual(await walk(state, ctxOf(flow), fx), { status: "done" });
+  const call = calls.find(([k]) => k === "tool")![1] as { name: string; input: Record<string, unknown> };
+  assert.deepEqual(call, { name: "games", input: { period: "week" } });
+  assert.equal(state.lines.find((l) => l.step_id === "played")?.line, "Played 6h 20m on 4 days, 3 games");
+  assert.equal(state.notices[0].body, "Your week of games: Played 6h 20m on 4 days, 3 games");
+});

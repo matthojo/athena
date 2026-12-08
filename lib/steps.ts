@@ -421,6 +421,7 @@ export const READ_STEPS: Record<string, [start: string, done: string]> = {
   appliances: ["Checking your appliances", "Checked your appliances"],
   weather: ["Checking the forecast", "Checked the forecast"],
   work: ["Checking your work", "Checked your work"],
+  games: ["Checking your games", "Checked your games"],
   tracker_history: ["Checking what you track", "Checked what you track"],
 };
 

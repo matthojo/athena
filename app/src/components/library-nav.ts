@@ -22,7 +22,7 @@ import { segmentItems, withKinds, type LibraryGroup, type LibraryItem } from "..
 
 export type { LibraryGroup, LibraryItem };
 
-export type LibrarySection = "notes" | "saved" | "recipes" | "days" | "loops" | "person" | "place" | "organisation" | "event" | "trips" | "purchases" | "money" | "house" | "health" | "habits" | "admin" | "reading" | "music" | "work" | "goals" | "graph" | "community" | KindView;
+export type LibrarySection = "notes" | "saved" | "recipes" | "days" | "loops" | "person" | "place" | "organisation" | "event" | "trips" | "purchases" | "money" | "house" | "health" | "habits" | "admin" | "reading" | "music" | "games" | "work" | "goals" | "graph" | "community" | KindView;
 
 /** The section ids views pass in, as the views they are. */
 const SECTION_VIEW: Record<Exclude<LibrarySection, KindView>, ViewId> = {
@@ -44,6 +44,7 @@ const SECTION_VIEW: Record<Exclude<LibrarySection, KindView>, ViewId> = {
   admin: "admin",
   reading: "reading",
   music: "music",
+  games: "games",
   work: "work",
   goals: "goals",
   graph: "graph",

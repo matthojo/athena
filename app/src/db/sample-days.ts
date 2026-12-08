@@ -15,6 +15,7 @@ import { withManualVisits } from "./sample-place-visits";
 import { coverTitleSvg } from "../lib/cover-ink";
 import type { DayFirst, MemoryContext, MemoryDay } from "#lib/memory-types";
 import { locale as ownerLocale } from "#lib/region";
+import { playedSubtitle } from "#lib/capabilities/plays";
 
 type Art = DayArt;
 /** A stop as the generator thinks of it; the API sends name and minutes only. */
@@ -130,6 +131,12 @@ const GAMES: Work[] = [
   wide("game-hollow", "Hollow Peaks", "", "#3a2b1d", "#e3a75b"),
   wide("game-stack", "Stackyard", "", "#2f3b2a", "#b8e05e"),
 ];
+/** Where each sample game is played, and on what: the subtitle a games source writes (lib/capabilities/plays.ts playedSubtitle). */
+const GAME_SOURCES: Record<string, { source: string; platform?: string }> = {
+  "game-lumen": { source: "xbox" },
+  "game-hollow": { source: "steam" },
+  "game-stack": { source: "retroachievements", platform: "Mega Drive" },
+};
 const POSTS = [
   "Finally got the bike serviced. It's like a new bike.",
   "Small joy: the café remembered my order.",
@@ -327,7 +334,10 @@ function makeDay(date: string): Day | null {
   if (!quiet && (busy || (weekend && r() > 0.3) || r() > 0.85)) {
     const game = pick(r, GAMES);
     const mins = 60 + Math.floor(r() * 150);
-    day.entries.push({ id: `${date}-game`, kind: "played", source: "steam", title: game.title, minutes: mins, art: art(game), ...(busy ? { at: at(date, 18, 10), minutes: 70 } : {}) });
+    const where = GAME_SOURCES[game.id];
+    // From the day's minutes, not the random stream, so every other sample day stays as it was.
+    const total = 300 + mins * 9;
+    day.entries.push({ id: `${date}-game`, kind: "played", source: where.source, title: game.title, subtitle: playedSubtitle(total, where.platform), minutes: mins, art: art(game), ...(busy ? { at: at(date, 18, 10), minutes: 70 } : {}) });
   }
   if (busy || (!quiet && r() > 0.8)) {
     day.entries.push({ id: `${date}-chess-1`, kind: "chess", source: "lichess", title: "Won with black", subtitle: "Rapid 10+0 · rated 1,642", url: "https://lichess.org", count: 1, group: "chess" });

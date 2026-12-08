@@ -44,6 +44,8 @@ import { readWorkItems, type WorkIssue, type WorkItem } from "./work";
 import { workData, workNotes } from "./work-data";
 import { workSources } from "./capabilities/work";
 import { dayOf, projectDetail } from "./work-stats";
+import { gameData, gamesData } from "./games-data";
+import { duration as playTime, gameRefId, historyMonth, historyNote, type GamesData } from "./games";
 
 /** What a ref can point at. The first six are the answer's old kinds; goal, trip and purchase open their sheets; watch is a Watch & read title. */
 export type { CiteKind } from "./answer-text";
@@ -203,6 +205,16 @@ export const READ_TOOLS: Anthropic.Tool[] = [
     input_schema: { type: "object", properties: { period: { type: "string", description: "month, quarter, year or YYYY" }, project: { type: "string" } } },
   },
   {
+    name: "games",
+    description:
+      "How much the owner plays games, as the Games page counts it from their Days (any games source): time played and days played in a period against the same span before, games played and how many were new, time on an average day they played and in an average week, the most played games with their time, days, platforms and first and last day, time by platform, the busiest stretch, and the last days they played. " +
+      'For "how much did I play this month?", "what did I play most this year?", "how many hours on Steam in 2025?" or "when did I last play Hollow Mountain?". period is week, month, year, all or an earlier year (YYYY); default this month. game gives one game over everything instead: its time, days, platforms, first and last day, longest day and time each month. ' +
+      "A game with no time recorded counts by its days, never as zero time. When before has a note, the history starts partway through that span: give the earlier time as it is with the note, never as a percentage change. " +
+      'A since month (on the period, a game or a platform) means its history starts later than the rest of what\'s counted: say the figure is since then ("9 hours since December 2026"). Without one, don\'t say "since". ' +
+      "Cite the ref it gives: a period's opens the Games page on that period, one game's opens that game.",
+    input_schema: { type: "object", properties: { period: { type: "string", description: "week, month, year, all or YYYY" }, game: { type: "string", description: "A game's title" } } },
+  },
+  {
     name: "regular_payments",
     description:
       "What the owner pays for regularly, found in their bank payments: subscriptions and bills, each with how often, the usual amount, what it comes to a month, when it was last paid and when it's next expected, " +
@@ -242,6 +254,7 @@ export const READ_SEARCHED: Record<string, string> = {
   weather: "the forecast",
   regular_payments: "your regular payments",
   work: "your work",
+  games: "your games",
   tracker_history: "what you track",
 };
 
@@ -292,6 +305,7 @@ const inputs = {
   }),
   regular_payments: z.object({}).passthrough(),
   work: z.object({ period: z.string().regex(/^(month|quarter|year|\d{4})$/, "month, quarter, year or YYYY").optional(), project: z.string().max(200).optional() }),
+  games: z.object({ period: z.string().regex(/^(week|month|year|all|\d{4})$/, "week, month, year, all or YYYY").optional(), game: z.string().trim().min(1).max(300).optional() }),
   energy: z.object({}).passthrough(),
   appliances: z.object({}).passthrough(),
   weather: z.object({ date: DATE.optional(), from: DATE.optional(), to: DATE.optional(), place: z.string().max(120).optional() }),
@@ -404,6 +418,8 @@ export class ReadTools {
         return this.weather(inputs.weather.parse(raw ?? {}));
       case "work":
         return this.work(inputs.work.parse(raw ?? {}));
+      case "games":
+        return this.games(inputs.games.parse(raw ?? {}));
       case "tracker_history":
         return this.trackerHistory(inputs.tracker_history.parse(raw ?? {}));
       case "regular_payments": {
@@ -589,6 +605,56 @@ export class ReadTools {
       closed: closed.slice(0, 20).map((i) => ({ title: i.title, identifier: i.identifier, project: i.project, closed: dayOf(i.completed!, tz) })),
       assigned_open: open.slice(0, 15).map((i) => ({ title: i.title, identifier: i.identifier, project: i.project, state: i.state })),
       notes: noteRefs,
+    });
+  }
+
+  /**
+   * Time played, from Days' played entries, with the Games page's own figures (lib/games-data.ts). Cited as the
+   * Games page for the period; one game as its own sheet there (games:game:<title>).
+   */
+  private async games(input: z.infer<typeof inputs.games>): Promise<string> {
+    const today = this.today;
+    const year = today.slice(0, 4);
+    const asked = input.period === year ? "year" : (input.period ?? "month");
+    if (/^\d{4}$/.test(asked) && asked > year) return `${asked} hasn't happened yet.`;
+    const time = (m: number, timed: boolean) => (timed && m > 0 ? { time: playTime(m), minutes: Math.round(m) } : { time: "no time recorded" });
+    if (input.game) {
+      const g = await gameData(input.game, today);
+      if (!g) return `Athena has no play of a game called ${JSON.stringify(input.game)}.`;
+      const ref = this.opts.cite("games", gameRefId(g.title), g.title, g.last);
+      return this.out({
+        ref,
+        title: g.title,
+        ...time(g.minutes, g.timed),
+        days_played: g.days,
+        ...(g.since ? { since: historyMonth(g.since), first_recorded: g.first } : { first_played: g.first }),
+        last_played: g.last,
+        platforms: g.platforms.map((p) => ({ name: p.name, ...time(p.minutes, p.minutes > 0), days: p.days, ...(p.since ? { since: historyMonth(p.since) } : {}) })),
+        ...(g.best ? { longest_day: { date: g.best.date, time: playTime(g.best.minutes), ref: this.dayRef(g.best.date) } } : {}),
+        [`time_each_${g.unit}`]: g.points.filter((x) => x.days > 0).map((x) => ({ from: x.from, ...time(x.minutes, x.minutes > 0), days: x.days })),
+      });
+    }
+    const d: GamesData = await gamesData(asked, today);
+    if (!d.has_games) return "Athena has no games for the owner yet. Games are read from a games account once it's connected in Sources.";
+    const label = d.period.kind === "week" ? "This week" : d.period.kind === "month" ? "This month" : d.period.kind === "year" ? "This year" : d.period.label;
+    const ref = this.opts.cite("games", d.period.id, `Games · ${label}`, today);
+    return this.out({
+      ref,
+      period: { label: d.period.label, from: d.period.from, to: d.period.to, ...(d.since ? { since: historyMonth(d.since) } : {}) },
+      ...time(d.minutes, d.timed),
+      days_played: d.days,
+      ...(d.span_days ? { days_in_period: d.span_days } : {}),
+      games: d.games,
+      ...(d.period.from ? { new_games: d.new_count } : {}),
+      ...(d.untimed_games ? { games_with_no_time: d.untimed_games } : {}),
+      ...(d.timed && d.per_day >= 1 ? { average_day_played: playTime(d.per_day) } : {}),
+      ...(d.timed && d.per_week !== null && d.per_week >= 1 ? { average_week: playTime(d.per_week) } : {}),
+      ...(d.previous ? { before: { label: d.previous.label, ...time(d.previous.minutes, d.previous.minutes > 0), days_played: d.previous.days, ...(d.previous.history_from ? { note: historyNote(d.previous.history_from) } : d.previous.change !== null && d.timed ? { change: changeWord(d.previous.change) } : {}) } } : {}),
+      ...(d.timeline.takeaway ? { busiest: d.timeline.takeaway } : {}),
+      top_games: d.top_games.map((g) => ({ title: g.title, ...time(g.minutes, g.timed), days: g.days, platforms: g.platforms, ...(g.since ? { since: historyMonth(g.since), first_recorded: g.first } : { first_played: g.first }), last_played: g.last })),
+      platforms: d.platforms.map((p) => ({ name: p.name, ...time(p.minutes, p.minutes > 0), days: p.days, games: p.games, ...(p.since ? { since: historyMonth(p.since) } : {}) })),
+      recent_days: d.recent.slice(0, 7).map((x) => ({ date: x.date, ref: this.dayRef(x.date), games: x.games, ...time(x.minutes, x.timed) })),
+      ...(d.capped ? { note: "The earliest games aren't counted: there's more history than one read takes." } : {}),
     });
   }
 

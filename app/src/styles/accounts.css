@@ -1050,3 +1050,22 @@
     height: 44px;
   }
 }
+
+/* Nintendo Switch: whose play counts (account-players.ts). */
+.players__row {
+  cursor: pointer;
+}
+.players__row--loading {
+  cursor: default;
+}
+.players__bar {
+  display: block;
+  width: 42%;
+  height: 12px;
+}
+.players__knob {
+  flex: none;
+  width: 44px;
+  height: 26px;
+  border-radius: var(--radius-pill);
+}

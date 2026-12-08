@@ -16,7 +16,7 @@
  *   kind's icon, and the title in --ink or --on-ink, whichever reads on that
  *   fill (lib/cover-ink.ts). The title goes when the cover is under 64 px
  *   across (a container query), since the real one is beside it.
- *   In sample mode nothing is fetched.
+ *   In sample mode nothing is fetched: a sample cover is drawn on the device.
  */
 import { h } from "../lib/dom";
 import { icons, type IconName } from "./icons";
@@ -62,6 +62,12 @@ export function artUrl(id: string, size: "sm" | "lg"): Promise<string | null> {
   let pending = loading.get(key);
   if (!pending) {
     pending = (async () => {
+      // Sample mode's covers are drawn on the device (db/sample-days.ts), never fetched.
+      if (isSampleMode()) {
+        const drawn = await (await import("../db/sample-days")).sampleArt(id);
+        if (drawn) urls.set(key, drawn);
+        return drawn;
+      }
       let blob: Blob | null = null;
       try {
         const hit = await (await caches.open(CACHE)).match(key);

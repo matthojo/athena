@@ -66,6 +66,17 @@ test("only a reminder, a to-do, a list item and filing a note run alone by defau
   assert.equal(defaultGo("save_note"), "ask");
 });
 
+test("a look at your games is offered like Ask's other life tools: a look with a period or a game, giving what it found", () => {
+  const e = flowCatalog().find((x) => x.tool === "games")!;
+  assert.ok(e, "offered");
+  assert.equal(e.group, "find");
+  assert.equal(e.changes, false);
+  assert.ok(!e.money);
+  assert.deepEqual(e.fields.map((f) => f.key).sort(), ["game", "period"]);
+  assert.deepEqual(e.gives.map((g) => g.key), ["result"]);
+  assert.doesNotThrow(() => checkSteps([{ id: "played", title: null, kind: "tool", tool: "games", input: { period: ["week"] }, go: "auto", gives: e.gives }], { kind: "schedule", days: [0], time: "18:00" }));
+});
+
 const manual: FlowTrigger = { kind: "manual" };
 const note = (id: string, text: FlowText = ["Hi"]): FlowStep => ({ id, title: null, kind: "notify", text });
 

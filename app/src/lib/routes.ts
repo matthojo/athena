@@ -39,7 +39,7 @@ export const RECORD_VIEWS: Partial<Record<ViewId, RecordKind>> = {
 export const VIEW_FOR_KIND: Record<RecordKind, ViewId> = { person: "people", place: "places", organisation: "organisations", event: "events" };
 
 /** Views with no id or source in their route: #/<view>. */
-export const PLAIN_VIEWS: ViewId[] = ["library", "ask", "archived", "loops", "admin", "reading", "music", "work", "goals", "health", "habits", "money", "house", "review", "settings", "team"];
+export const PLAIN_VIEWS: ViewId[] = ["library", "ask", "archived", "loops", "admin", "reading", "music", "games", "work", "goals", "health", "habits", "money", "house", "review", "settings", "team"];
 
 /** Week in review for the week holding `today`: where #/week (the old weekly review) and "This week" go now. */
 export const thisWeekPath = (today = localToday()): string => `week/${weekStart(today)}`;

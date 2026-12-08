@@ -3,7 +3,7 @@
 // Run: npx tsx --test lib/flow-steps.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decide, depthOf, fillText, listAt, MissingValue, moneyWords, numberOf, parseMoney, toolInput, toolValues, triggerVal, triggerValues, valueLabels, valueWords, waitUntil, type FlowValues } from "./flow-steps";
+import { decide, depthOf, lookLine, fillText, listAt, MissingValue, moneyWords, numberOf, parseMoney, toolInput, toolValues, triggerVal, triggerValues, valueLabels, valueWords, waitUntil, type FlowValues } from "./flow-steps";
 import type { FlowStep } from "./flow-types";
 
 const values: FlowValues = {
@@ -132,4 +132,13 @@ test("a date and time in a date field is its day where the owner is: a booking's
   const vals: FlowValues = { trigger: { starts_at: "2030-03-01T23:30:00.000Z", title: "Train to Example Bay" } };
   const input = toolInput({ text: ["Pack for ", { from: "trigger", key: "title" }], date: [{ from: "trigger", key: "starts_at" }], due_on: [{ from: "trigger", key: "starts_at" }] }, tool, vals, "Europe/Paris");
   assert.deepEqual(input, { text: "Pack for Train to Example Bay", date: "2030-03-02", due_on: "2030-03-02" });
+});
+
+test("a look at your games in words: a period's time, days and games; one game's; days alone when nothing has a time", () => {
+  const line = (o: unknown) => lookLine("games", JSON.stringify(o));
+  assert.equal(line({ ref: "games:week", time: "6h 20m", minutes: 380, days_played: 4, games: 3 }), "Played 6h 20m on 4 days, 3 games");
+  assert.equal(line({ ref: "games:month", time: "no time recorded", days_played: 1, games: 1 }), "Played on 1 day, 1 game");
+  assert.equal(line({ ref: "games:week", time: "no time recorded", days_played: 0, games: 0 }), "Played nothing");
+  assert.equal(line({ ref: "games:game:Lumen%20Drift", title: "Lumen Drift", time: "42h", minutes: 2520, days_played: 98 }), "Played Lumen Drift for 42h on 98 days");
+  assert.equal(lookLine("games", "Athena has no games for the owner yet."), null, "no figures: the step's usual words");
 });
