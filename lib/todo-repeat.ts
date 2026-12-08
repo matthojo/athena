@@ -1,5 +1,5 @@
 /**
- * A to-do that repeats (migration 0110): "Put the bins out" every week, "Pay
+ * A to-do that repeats (migration 0111): "Put the bins out" every week, "Pay
  * the window cleaner" every month, "Water the plants" every 3 days, "Run club"
  * every week on Tue and Thu, "Pay the rent" on the last day of every month.
  *

@@ -999,7 +999,7 @@ ALTER TABLE commitments
   ADD COLUMN links JSONB,
   ADD COLUMN priority SMALLINT NOT NULL DEFAULT 0 CONSTRAINT commitments_priority_check CHECK (priority BETWEEN 0 AND 3);
 
--- A repeating to-do (migration 0110; lib/todo-repeat.ts): how often, every how many, a weekly one's days, a monthly one on
+-- A repeating to-do (migration 0111; lib/todo-repeat.ts): how often, every how many, a weekly one's days, a monthly one on
 -- the last day, the day of the month it keeps, and the one it follows on from.
 ALTER TABLE commitments
   ADD COLUMN repeat TEXT NOT NULL DEFAULT 'none' CONSTRAINT commitments_repeat_check CHECK (repeat IN ('none', 'daily', 'weekdays', 'weekly', 'monthly', 'yearly')),

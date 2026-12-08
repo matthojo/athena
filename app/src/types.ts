@@ -318,7 +318,7 @@ export interface Commitment extends Provenance {
   links?: TodoLink[];
   /** 0 none, 1 low, 2 medium, 3 high. */
   priority?: TodoPriority;
-  /** How often it comes back (lib/todo-repeat.ts); 'none' (or missing, on copies cached before 0110) for once. */
+  /** How often it comes back (lib/todo-repeat.ts); 'none' (or missing, on copies cached before 0111) for once. */
   repeat?: TodoRepeat;
   /** Every how many days, weeks, months or years. */
   repeat_every?: number;
