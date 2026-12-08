@@ -187,7 +187,7 @@ export const ENCRYPTED: EncryptedTable[] = [
   {
     table: "day_entries",
     key: ID,
-    text: ["external_id", "title", "subtitle", "url", "grp", "note", "hours"],
+    text: ["external_id", "title", "subtitle", "url", "grp", "note", "hours", "image"],
     indexes: {
       columns: ["ext_key"],
       read: ["source"],
