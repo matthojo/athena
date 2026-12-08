@@ -1686,6 +1686,9 @@
    ],
    "help": "Athena reads how long each game was played each day, from Nintendo Switch Parental Controls. Set up Parental Controls and link your console first: without it, Nintendo keeps no daily play time. Athena never changes your settings, and never reads friends or messages. Nintendo can change how this works without notice.",
    "appSignIn": {
+    "elsewhere": [
+     "Nintendo only keeps play time for a console linked to Parental Controls. Link yours in the Nintendo Switch Parental Controls app, then check again."
+    ],
     "owner": "Nintendo can change how this works without notice. If it does, reading stops until Athena is updated.",
     "paste": "Link",
     "steps": [
@@ -1697,7 +1700,7 @@
      {
       "title": "Sign in to your Nintendo Account",
       "sub": "Use the account you set up Parental Controls with.",
-      "open": "https://accounts.nintendo.com/connect/1.0.0/authorize?state=wIlfvMXpBeMazmTeEZoabRCubtlQiOAcJKzWChHCgjyYIyHibI&redirect_uri=npf54789befb391a838%3A%2F%2Fauth&client_id=54789befb391a838&scope=openid+user+moonUser%3Aadministration+moonOwnedDevice%3Aadministration+moonParentalControlSetting+moonDailySummary+moonMonthlySummary&response_type=session_token_code&session_token_code_challenge=J8eSrpwIWCR_JyOoGCwc04NtW-7DHF729Gdczv87tcg&session_token_code_challenge_method=S256&theme=login_form"
+      "start": true
      },
      {
       "title": "Copy the link on “Select this person”",

@@ -1,5 +1,6 @@
 // PlayStation's hourly check: `<day>:<title id>`, the day's minutes from the game's running total the day before
 // (netlify/lib/connectors/activity-recent.ts), as Steam's (sources/steam/recent.ts).
+import { playedSubtitle } from "#lib/capabilities/plays";
 import { zonedToday } from "#lib/dates";
 import { activity, allRows, clean, hash, isoOf, num, stream, str, type Dated, type Row } from "#netlify/lib/connectors/activity-recent";
 
@@ -8,16 +9,9 @@ type GameMemory = Record<string, [string, number, number | null]>;
 
 const keyOf = (titleId: string) => hash(`playstation\u0000${titleId}`);
 
-/** "12.5 hours", "1 hour", "40 minutes": a running total, for the subtitle. */
-export function totalWords(minutes: number): string {
-  if (minutes < 60) return minutes === 1 ? "1 minute" : `${minutes} minutes`;
-  const hours = Math.round(minutes / 6) / 10;
-  return hours === 1 ? "1 hour" : `${hours} hours`;
-}
-
 /**
  * Games last played since then: one played entry per game and day, the platform and total in the subtitle (the note
- * is left for the owner), and the day's minutes from the total at the end of the day before. A game first played that
+ * is left for the owner), the cover Sony sent, and the day's minutes from the total at the end of the day before. A game first played that
  * day counts all of it; otherwise, with no earlier total, no minutes (and no game_minutes_day).
  */
 export function playstationRows(rows: Row[], memory: GameMemory): { entries: Dated[]; memory: GameMemory } {
@@ -35,9 +29,8 @@ export function playstationRows(rows: Row[], memory: GameMemory): { entries: Dat
     if (before === null && str(g.first_played_date) === date) before = 0;
     next[k] = [date, total, before];
     const minutes = before !== null && total >= before ? total - before : undefined;
-    const subtitle = [str(g.platform), `${totalWords(total)} in total`].filter(Boolean).join(" · ");
-    // The cover (g.cover) goes on the entry once played entries carry one.
-    entries.push({ date, entry: clean({ kind: "played", source: "playstation", external_id: `${date}:${id}`, title, subtitle, at: str(g.last_played_at), url: str(g.link), minutes }) });
+    const subtitle = playedSubtitle(total, str(g.platform));
+    entries.push({ date, entry: clean({ kind: "played", source: "playstation", external_id: `${date}:${id}`, title, subtitle, at: str(g.last_played_at), url: str(g.link), image: str(g.cover), minutes }) });
   }
   return { entries, memory: next };
 }

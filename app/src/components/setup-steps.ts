@@ -18,6 +18,9 @@ import { ownClientName, type ConnectorPreset } from "#lib/connector-presets";
 import type { AppSignInMeta, SetupGuideMeta } from "#lib/sources/types";
 import { lastsWords, REMIND_DAYS } from "#lib/sources/app-sign-in";
 import { sourceOf } from "./account-panels";
+import { showToast } from "./toast";
+import { startAppSignIn } from "../db/api";
+import { errorText } from "../lib/connectors-ui";
 
 export interface SetupStep {
   /** What to do, short: "Turn on the Gmail API". */
@@ -32,6 +35,8 @@ export interface SetupStep {
   fields?: HTMLElement;
   /** A page on the server typed in the form's address field (Mastodon's): Open appears once the address names a server. */
   openOn?: string;
+  /** Its own Open, in place of `open` (App sign-in's fresh link). */
+  action?: HTMLElement;
 }
 
 export interface SetupGuide {
@@ -42,8 +47,8 @@ export interface SetupGuide {
   minutes?: number;
 }
 
-/** The fields a step names, or the key. */
-type Fields = { id: () => HTMLElement; secret: () => HTMLElement; both: () => HTMLElement; key: () => HTMLElement };
+/** The fields a step names, or the key; `start` is the Open for a step with `start: true`. */
+type Fields = { id: () => HTMLElement; secret: () => HTMLElement; both: () => HTMLElement; key: () => HTMLElement; start?: () => HTMLElement };
 
 /** A source's guide as steps: its fields where a step names them, else in a last "Paste it here". */
 function fromGuide(g: SetupGuideMeta, fields: Fields, redirect?: string): SetupGuide {
@@ -52,6 +57,7 @@ function fromGuide(g: SetupGuideMeta, fields: Fields, redirect?: string): SetupG
     sub: x.sub,
     open: x.open,
     openOn: x.openOn,
+    action: x.start ? fields.start?.() : undefined,
     copy: x.copy === "redirect" ? redirect : x.copy === "host" && redirect ? new URL(redirect).host : undefined,
     fields: x.fields ? fields[x.fields]() : undefined,
   }));
@@ -102,12 +108,64 @@ export function appSignInOf(presetId: string): AppSignInMeta | null {
   return sourceOf(presetId)?.appSignIn ?? null;
 }
 
-/** How to get the code, with the paste box in its step (or a last "Paste it here"). Null for any other source. */
-export function appSignInGuide(preset: ConnectorPreset, field: HTMLElement): SetupGuide | null {
+/**
+ * How to get the code, with the paste box in its step (or a last "Paste it here"). Null for any other source. A step
+ * with `start: true` gets `start`'s Open (freshSignIn).
+ */
+export function appSignInGuide(preset: ConnectorPreset, field: HTMLElement, start?: HTMLElement): SetupGuide | null {
   const a = appSignInOf(preset.id);
   if (!a) return null;
   const f = () => field;
-  return fromGuide({ steps: a.steps }, { id: f, secret: f, both: f, key: f });
+  return fromGuide({ steps: a.steps }, { id: f, secret: f, both: f, key: f, start: start ? () => start : undefined });
+}
+
+/** The App sign-in has a step that opens a link Athena's server makes fresh. */
+export const startsFresh = (a: AppSignInMeta | null): boolean => !!a?.steps.some((s) => s.start);
+
+/** Links made this long before they run out are made again before opening, so the paste still has time. */
+const STALE_MS = 5 * 60_000;
+
+/**
+ * Open for a sign-in link Athena's server makes fresh (lib/sources/app-sign-in.ts `start`). The link is made as the
+ * steps appear, so Open is a real link a phone opens straight away; one about to run out is made again when tapped.
+ * `ticket()` goes back with the paste (`sign_in_ticket`): it holds the link's one-time proof, sealed by the server.
+ */
+export function freshSignIn(provider: string, what: string): { el: HTMLAnchorElement; ticket: () => string | undefined } {
+  const a = openLink("about:blank", what) as HTMLAnchorElement;
+  // Tappable straight away: until the link is made, a tap waits for it.
+  a.setAttribute("aria-busy", "true");
+  let current: { url: string; ticket: string; ends: number } | null = null;
+  let making: Promise<{ url: string }> | null = null;
+  const make = () =>
+    (making ??= startAppSignIn(provider)
+      .then((r) => {
+        current = { url: r.url, ticket: r.ticket, ends: Date.parse(r.expires_at) };
+        a.href = r.url;
+        a.removeAttribute("aria-busy");
+        return current;
+      })
+      .finally(() => {
+        making = null;
+      }));
+  void make().catch(() => undefined);
+  a.addEventListener("click", (e) => {
+    if (current && Date.now() < current.ends - STALE_MS) return;
+    // Not made yet, or about to run out: open the tab now (a tap allows it), then point it at a new link.
+    e.preventDefault();
+    const tab = window.open("about:blank", "_blank");
+    make().then(
+      (r) => {
+        if (!tab) return void window.open(r.url, "_blank", "noopener");
+        tab.opener = null;
+        tab.location.href = r.url;
+      },
+      (err) => {
+        tab?.close();
+        showToast(errorText(err, "Couldn't open the sign-in page. Try again."), { icon: "close", timeoutMs: 6000 });
+      }
+    );
+  });
+  return { el: a, ticket: () => current?.ticket };
 }
 
 /**
@@ -239,7 +297,7 @@ export function stepsList(guide: SetupGuide): HTMLElement {
           "div",
           { class: "steps__row" },
           h("div", { class: "steps__text" }, h("p", { class: "steps__title" }, s.title), s.sub ? h("p", { class: "steps__sub" }, s.sub) : null),
-          s.open ? openLink(s.open, s.title) : null,
+          s.action ?? (s.open ? openLink(s.open, s.title) : null),
           s.openOn ? openOnServer(s.openOn, s.title) : null
         ),
         s.copy ? h("div", { class: "steps__copy" }, h("code", { class: "steps__code" }, s.copy), copyButton(s.copy)) : null,

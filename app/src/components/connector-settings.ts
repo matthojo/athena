@@ -195,7 +195,7 @@ function sourcesSection(opts: { connected: string | null }): { el: HTMLElement; 
   /** Fixes in flight (a sign-in leaving for the provider). */
   const busy = new Set<string>();
   // Detail sheets, topmost last (a collection can open one of its accounts on top).
-  const sheets: Array<{ close: () => void; refresh: () => void }> = [];
+  const sheets: Array<{ sel: Sel; holder: HTMLElement; close: () => void; refresh: () => void }> = [];
 
   // ---------- Where things open ----------
 
@@ -226,11 +226,29 @@ function sourcesSection(opts: { connected: string | null }): { el: HTMLElement; 
     return c ? collectionDetail(c, detailCtx) : null;
   }
 
+  /** A sheet on its way out (a navigation closed it): not one to bring forward. */
+  const closing = (s: (typeof sheets)[number]) => !!s.holder.closest("dialog")?.classList.contains("is-closing");
+
   function open(sel: Sel) {
+    const same = (s: (typeof sheets)[number]) => s.sel.kind === sel.kind && s.sel.id === sel.id;
+    if (!sheets.some(same)) return openNew(sel);
+    // Already open (a reminder tapped while its account shows): brought forward and up to date, not opened twice.
+    // Decided a beat later: the reminder's own navigation may be closing that sheet as it arrives.
+    setTimeout(() => {
+      const i = sheets.findIndex((s) => same(s) && !closing(s));
+      if (i < 0) return openNew(sel);
+      for (const above of sheets.slice(i + 1).reverse()) above.close();
+      sheets[i].refresh();
+    });
+  }
+
+  function openNew(sel: Sel) {
     let current = build(sel);
     if (!current) return;
     const holder = h("div", { class: "src-sheet" }, current.el);
     const entry = {
+      sel,
+      holder,
       close: () => sheet.close(),
       // A reload (a toggle, a check, a run finishing) re-renders the open sheet in place.
       refresh: () => {
@@ -278,7 +296,7 @@ function sourcesSection(opts: { connected: string | null }): { el: HTMLElement; 
     openAddAccount(state, () => void reload(), {
       recipe,
       category,
-      connected: { reload, openCollection: (id) => open({ kind: "collection", id }), openCollectionForm: (init) => openForm(init) },
+      connected: { reload, openCollection: (id) => open({ kind: "collection", id }), openCollectionForm: (init) => openForm(init), openAccount: (id) => void reload().then(() => open({ kind: "account", id })) },
     });
   }
 

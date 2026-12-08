@@ -972,6 +972,22 @@ export async function getCalendars(id: string): Promise<{ calendars: CalendarCho
   return request<{ calendars: CalendarChoice[] }>(`/connectors/${encodeURIComponent(id)}/calendars`);
 }
 
+/** One of a console account's players (Nintendo Switch's), and whether their play counts. Names come from the service, for this page only. */
+export interface PlayerChoice {
+  id: string;
+  name: string;
+  on: boolean;
+}
+
+export async function getPlayers(id: string): Promise<{ players: PlayerChoice[] }> {
+  return request<{ players: PlayerChoice[] }>(`/connectors/${encodeURIComponent(id)}/players`);
+}
+
+/** App sign-in with a fresh link: the page to open, and the ticket that goes back with the paste as `sign_in_ticket`. */
+export async function startAppSignIn(provider: string): Promise<{ url: string; ticket: string; expires_at: string }> {
+  return request<{ url: string; ticket: string; expires_at: string }>("/connectors/start-sign-in", { method: "POST", body: JSON.stringify({ provider }) });
+}
+
 /** Gmail and Outlook: the owner's mail rules, and emails they kept from runs this week. */
 export async function getMailRules(id: string): Promise<{ rules: MailRules; unreadable: boolean; skipped_week: number }> {
   return request(`/connectors/${encodeURIComponent(id)}/mail`);

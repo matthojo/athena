@@ -14,6 +14,10 @@
  *                                               custom servers: approve_tools: [names] (a changed tool, at its new text),
  *                                               use_in_ask and share_collections (booleans, both off by default)
  *   DELETE /api/connectors/:id                  remove it and its stored credentials, and revoke the sign-in where the provider can (revoke.ts)
+ *   POST   /api/connectors/start-sign-in        App sign-in with a fresh link (Nintendo Switch's): { provider } → { url, ticket,
+ *                                               expires_at }; the ticket goes back as `sign_in_ticket` with the pasted `token`
+ *   GET    /api/connectors/:id/players          consoles: the account's players, and whether each one's play counts
+ *                                               (PATCH `players_off: [ids]` chooses; kept in `scope`)
  *   POST   /api/connectors/:id/sign-in          → { authorization_url } to open
  *   POST   /api/connectors/:id/check            list its tools now
  *   GET    /api/connectors/oauth/callback       (no bearer) provider redirect target
@@ -82,7 +86,7 @@ import {
 } from "#lib/connector-presets";
 import { isMicrosoftProvider } from "#sources/_shared/microsoft/preset";
 import { directFor } from "./direct";
-import { appSignInSource, signInWithPaste } from "./app-sign-in";
+import { appSignInSource, signInWithPaste, startSignIn } from "./app-sign-in";
 import { disconnectConnector } from "./revoke";
 import { LifeApiError } from "./lifelog-b-http";
 import { forgetBackfill } from "./money-sync";
@@ -192,7 +196,7 @@ async function createFromBody(b: Record<string, unknown>) {
   const token = str(b, "token")?.trim();
   if (authType === "token") secrets.token = token;
   // App sign-in (lib/sources/app-sign-in.ts): the pasted code, swapped for the service's own tokens before anything is saved.
-  if (authType === "token" && appSignInSource(preset.id)) Object.assign(secrets, await signInWithPaste(preset.id, token));
+  if (authType === "token" && appSignInSource(preset.id)) Object.assign(secrets, await signInWithPaste(preset.id, token, { ticket: b.sign_in_ticket }));
   // A key that goes with a username (an Apple ID): both sealed together, or both copied from another account.
   if (authType === "token" && preset.username) Object.assign(secrets, await usernameAndKey(b, preset.id, token));
   // A key with a client and token URL (DVSA's MOT History): all four sealed together.
@@ -288,6 +292,36 @@ async function sharingKey(id: string, pair: Pick<ConnectorSecrets, "token" | "us
   return found.filter((f) => f && f.secrets.token === pair.token && f.secrets.username === pair.username).map((f) => f!.connector.id);
 }
 
+/** Accounts whose page lists their players (a manifest's `panels: ["players"]`). */
+const choosesPlayers = (provider: string): boolean => !!SOURCE_MANIFESTS.find((m) => m.id === provider)?.panels?.includes("players");
+
+/** The body's `players_off` for PATCH /api/connectors/:id: ids only, as `scope` keeps them. */
+function readPlayerIds(v: unknown): string {
+  if (!Array.isArray(v) || v.length > 50 || v.some((id) => typeof id !== "string" || !/^[\w-]{1,100}$/.test(id))) throw new AthenaInputError("Those aren't player ids");
+  return [...new Set(v as string[])].join(" ");
+}
+
+/** The account's players, and whether each one counts: names come from the service now, for this page only. */
+async function playerChoices(id: string): Promise<Array<{ id: string; name: string; on: boolean }>> {
+  let open;
+  try {
+    open = await openConnector(id);
+  } catch (error) {
+    if (error instanceof ConnectorNeedsSignIn) throw new AthenaInputError(`Sign in to ${error.connectorName} again`);
+    throw new AthenaInputError(error instanceof Error ? error.message : "Couldn't reach the account");
+  }
+  try {
+    if (!open.direct?.players) throw new AthenaInputError("This account has no players to choose");
+    const off = new Set(open.connector.scope.split(/\s+/).filter(Boolean));
+    return (await open.direct.players()).map((p) => ({ ...p, on: !off.has(p.id) }));
+  } catch (error) {
+    if (error instanceof AthenaInputError) throw error;
+    throw new AthenaInputError(error instanceof Error ? error.message : "Couldn't reach the account");
+  } finally {
+    await open.close();
+  }
+}
+
 /**
  * Every calendar on the account, for the picker, from the source's calendar implementation
  * (lib/capabilities/calendar.server.ts): through the account's own connection when it reads them there (Google
@@ -357,7 +391,7 @@ async function patchConnector(id: string, b: Record<string, unknown>) {
   const route = googleRoute(b, connector.provider, connector.auth_type);
   const token = str(b, "token")?.trim();
   // App sign-in: signing in again swaps the new code for tokens; the account, its settings and its history stay.
-  const signedIn = token && connector.auth_type === "token" && appSignInSource(connector.provider) ? await signInWithPaste(connector.provider, token) : undefined;
+  const signedIn = token && connector.auth_type === "token" && appSignInSource(connector.provider) ? await signInWithPaste(connector.provider, token, { ticket: b.sign_in_ticket }) : undefined;
   // A new username (Apple ID) for a service that takes one with its key; sealed with it.
   const username = connector.auth_type === "token" && presetFor(connector.provider).username ? str(b, "username")?.trim() : undefined;
   if (username && username.length > 200) throw new AthenaInputError("That username is too long");
@@ -374,7 +408,8 @@ async function patchConnector(id: string, b: Record<string, unknown>) {
   // Only OAuth accounts have OAuth settings; `oauth` replaces them wholesale.
   const oauth = connector.auth_type === "oauth" && b.oauth !== undefined ? validateOAuthSettings(b.oauth) : undefined;
   const oauthChanged = !!oauth && !sameOAuthSettings(oauth, connector.oauth);
-  const scope = str(b, "scope");
+  // Consoles (Nintendo Switch): the players whose play doesn't count, kept in `scope` (ids only).
+  const scope = b.players_off !== undefined && choosesPlayers(connector.provider) ? readPlayerIds(b.players_off) : str(b, "scope");
   // iCloud Calendar keeps the calendars it reads in `scope`: ids only, and its invites switch.
   if (scope !== undefined && choiceStorage(connector.provider) === "chosen-off" && (scope.length > 4000 || scope.split(/\s+/).filter(Boolean).some((id) => id !== rsvpScopeOf(connector.provider) && id !== MOVE_MARKER && !/^[\w.@%~+-]{1,200}$/.test(id)))) {
     throw new AthenaInputError("Those aren't calendar ids");
@@ -599,6 +634,13 @@ export async function handleConnectorRoutes(req: Request, url: URL, segments: st
       if (m !== "POST") return json({ error: "Method not allowed" }, 405);
       return json({ choices: await findAddress(await body(req)) });
     }
+    // App sign-in with a fresh link: the link to open, and the ticket that comes back with the paste.
+    if (segments.length === 3 && second === "start-sign-in") {
+      if (m !== "POST") return json({ error: "Method not allowed" }, 405);
+      const provider = str(await body(req), "provider") ?? "";
+      if (!appSignInSource(provider)) return json({ error: "Not found" }, 404);
+      return json(startSignIn(provider));
+    }
     if (!second || !UUID_RE.test(second)) return json({ error: "Not found" }, 404);
     if (segments.length === 3) {
       if (m === "GET") {
@@ -624,6 +666,12 @@ export async function handleConnectorRoutes(req: Request, url: URL, segments: st
       const found = await getConnectorWithSecrets(second).catch(() => null);
       if (!found || !isCalendarSource(found.connector.provider)) return json({ error: "Not found" }, 404);
       return json({ calendars: await calendarChoices(found) });
+    }
+    // Consoles: the account's players, and whose play counts.
+    if (segments.length === 4 && third === "players" && m === "GET") {
+      const c = await getConnector(second);
+      if (!c || !choosesPlayers(c.provider)) return json({ error: "Not found" }, 404);
+      return json({ players: await playerChoices(second) });
     }
     // Gmail and Outlook: the owner's mail rules, the labels they can name, and what they'd skip.
     if (third === "mail" && (segments.length === 4 || segments.length === 5)) {

@@ -210,6 +210,8 @@ export interface GuideStep {
   openOn?: string;
   copy?: "redirect" | "host";
   fields?: "id" | "secret" | "both" | "key";
+  /** App sign-in with a `start` (lib/sources/app-sign-in.ts): Open goes to a sign-in link Athena's server makes fresh. */
+  start?: true;
 }
 /**
  * App sign-in (lib/sources/app-sign-in.ts): the owner pastes a code from the service's website, and Athena keeps the
@@ -224,6 +226,11 @@ export interface AppSignInMeta {
   steps: GuideStep[];
   /** What the paste box is called: "Code", "Link". */
   paste: string;
+  /**
+   * The source's own sentences for something the owner fixes outside Athena, not the sign-in ("link a console"): the
+   * account's page shows one with Check again, not the steps to sign in again.
+   */
+  elsewhere?: readonly string[];
 }
 
 export interface SetupGuideMeta {

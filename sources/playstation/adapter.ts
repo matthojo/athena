@@ -37,6 +37,7 @@ import {
   type GetOptions,
   type LifeTool,
 } from "#netlify/lib/connectors/lifelog-b-http";
+import { PLAYSTATION_COVER_HOSTS } from "./manifest";
 
 const SERVICE = "playstation";
 const LABEL = "PlayStation";
@@ -205,7 +206,7 @@ export function coverOf(t: PsTitle): string | undefined {
   for (const raw of [t.localizedImageUrl, t.imageUrl]) {
     try {
       const u = new URL(raw ?? "");
-      if (u.protocol === "https:" && u.hostname === "image.api.playstation.com" && !u.username && !u.password) return u.href;
+      if (u.protocol === "https:" && PLAYSTATION_COVER_HOSTS.includes(u.hostname) && !u.username && !u.password) return u.href;
     } catch {
       // not an address
     }

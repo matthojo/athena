@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { all, ctx, fake, NOW } from "#netlify/lib/connectors/recent-test-kit";
-import { playstationRecent, totalWords } from "./recent";
+import { playstationRecent } from "./recent";
 
 type Row = Record<string, unknown>;
 
@@ -20,10 +20,6 @@ const lantern = (minutes: number, day: string, at = `${day}T20:00:00Z`): Row => 
 });
 const harbour = (minutes: number, day: string, first = "2026-09-01"): Row => ({ game: "Moonlit Harbour", platform: "PS4", title_id: "CUSA00002_00", minutes_total: minutes, first_played_date: first, last_played_date: day, link: "https://store.playstation.com/concept/1000002" });
 
-test("totals in words, for the subtitle", () => {
-  assert.deepEqual([totalWords(1), totalWords(40), totalWords(60), totalWords(750), totalWords(13737)], ["1 minute", "40 minutes", "1 hour", "12.5 hours", "229 hours"]);
-});
-
 test("PlayStation: the day's minutes from the total at the end of the day before; the total and platform in the subtitle, never the note", async () => {
   let rows: Row[] = [lantern(600, "2026-11-10"), harbour(120, "2026-11-12")];
   const acct = fake((_n, a) => ({ items: a.after ? rows.filter((g) => String(g.last_played_date) >= String(a.after).slice(0, 10)) : rows }));
@@ -40,6 +36,8 @@ test("PlayStation: the day's minutes from the total at the end of the day before
   const r3 = await s.read(Date.parse("2026-11-12T14:00:00Z"), ctx(state));
   const e = r3.entries[0].entry;
   assert.deepEqual([e.external_id, e.minutes, e.subtitle, e.note, e.at], ["2026-11-12:PPSA00001_00", 150, "PS5 · 12.5 hours in total", undefined, "2026-11-12T22:10:00Z"]);
+  // The cover Sony sent goes on the entry; a game without one has no image.
+  assert.equal(e.image, "https://image.api.playstation.com/vulcan/ap/rnd/000000/0001/lantern-coast.png");
   // The next day starts from the day before's last total.
   rows = [lantern(780, "2026-11-13")];
   const r4 = await s.read(Date.parse("2026-11-13T09:00:00Z"), ctx(state));

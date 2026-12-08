@@ -3,11 +3,11 @@
 // in this file. No real service is called: its "service" is the map below, and the only fetch is stubbed.
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { AppSignInPasteError, SignInAgain, asAppSignIn, type AppSignIn, type AppSignInTokens } from "#lib/sources/app-sign-in";
+import { AppSignInPasteError, SignInAgain, START_MINUTES, asAppSignIn, type AppSignIn, type AppSignInTokens } from "#lib/sources/app-sign-in";
 import { defineSource, type SourceManifest } from "#lib/sources/types";
 import type { ConnectorSecrets } from "#lib/connectors";
 import { AthenaInputError } from "#lib/db";
-import { APP_SIGN_IN_TOKEN, AppSignInSession, signInWithPaste } from "./app-sign-in";
+import { APP_SIGN_IN_TOKEN, AppSignInSession, signInWithPaste, startSignIn } from "./app-sign-in";
 import { LifeApiError, lifeFailure, lifeOwnerWords, lifeRetryWaits, lifeTokenStore, type GetOptions } from "./lifelog-b-http";
 
 const DAY = 86_400_000;
@@ -205,4 +205,54 @@ test("refused again with a fresh token: the sign-in is over", async () => {
 test("only the source's own hosts are read", async () => {
   const { s } = await session();
   await assert.rejects(s.get("https://elsewhere.example.org/x", get), /only reads from api\.example\.com/);
+});
+
+// ---------- A fresh link each time (start) ----------
+
+/** Example Arcade with a link that carries a one-time proof: the code it hands out goes with the proof it was made for. */
+function startingFlow() {
+  const made = new Map<string, string>();
+  let n = 0;
+  const f: AppSignIn = {
+    start() {
+      n++;
+      made.set(`code-${n}`, `proof-${n}`);
+      return { url: `https://www.example.com/sign-in?challenge=${n}`, keep: { proof: `proof-${n}` } };
+    },
+    async exchange(pasted, kept) {
+      if (made.get(pasted) !== kept?.proof) throw new SignInAgain();
+      return { access_token: "a1" };
+    },
+    refresh: flow.refresh,
+  };
+  return f;
+}
+
+test("start: a fresh link, and a ticket the app can't read that brings back what the source kept", async () => {
+  const prev = process.env.CONNECTOR_ENCRYPTION_KEY;
+  process.env.CONNECTOR_ENCRYPTION_KEY = "33".repeat(32);
+  try {
+    const f = startingFlow();
+    const one = startSignIn(arcade.id, { now: T0, source: arcade, flow: f });
+    assert.match(one.url, /challenge=1$/);
+    assert.ok(!one.ticket.includes("proof-1"));
+    assert.equal(Date.parse(one.expires_at), T0 + START_MINUTES * 60_000);
+    const s = await signInWithPaste(arcade.id, "code-1", { now: T0 + 60_000, source: arcade, flow: f, ticket: one.ticket });
+    assert.equal(asAppSignIn(s.tokens)!.access_token, "a1");
+    // A second start is a new link: its code doesn't go with the first ticket.
+    startSignIn(arcade.id, { now: T0, source: arcade, flow: f });
+    await assert.rejects(signInWithPaste(arcade.id, "code-2", { now: T0, source: arcade, flow: f, ticket: one.ticket }), (e: unknown) => e instanceof AthenaInputError && /didn't accept that code/.test(e.message));
+    // No ticket, a ticket that ran out, another source's: start again from Athena.
+    const again = /That sign-in has run out\. Open the sign-in page from here again, then paste the new code\./;
+    await assert.rejects(signInWithPaste(arcade.id, "code-1", { now: T0, source: arcade, flow: f }), (e: unknown) => e instanceof AthenaInputError && again.test(e.message));
+    await assert.rejects(signInWithPaste(arcade.id, "code-1", { now: T0 + (START_MINUTES + 1) * 60_000, source: arcade, flow: f, ticket: one.ticket }), (e: unknown) => e instanceof AthenaInputError && again.test(e.message));
+    await assert.rejects(signInWithPaste("another-arcade", "code-1", { now: T0, source: { ...arcade, id: "another-arcade" }, flow: f, ticket: one.ticket }), (e: unknown) => e instanceof AthenaInputError && again.test(e.message));
+  } finally {
+    if (prev === undefined) delete process.env.CONNECTOR_ENCRYPTION_KEY;
+    else process.env.CONNECTOR_ENCRYPTION_KEY = prev;
+  }
+});
+
+test("start: a source whose steps open their own links has no start", () => {
+  assert.throws(() => startSignIn(arcade.id, { source: arcade, flow }), (e: unknown) => e instanceof AthenaInputError);
 });

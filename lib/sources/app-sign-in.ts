@@ -13,7 +13,10 @@
  *  - its manifest's `appSignIn` (lib/sources/types.ts AppSignInMeta): how long a sign-in usually lasts, the sentence,
  *    and the steps to get the code. The account is stored with auth_type "token"; no migration.
  *  - its adapter's `appSignIn` (netlify/lib/connectors/direct.ts DirectAdapter), implementing AppSignIn below:
- *      exchange(pasted)  the pasted text, swapped for tokens. A paste that isn't right throws AppSignInPasteError
+ *      start()           optional: a sign-in link made fresh each time, and what the server keeps until the paste
+ *                        comes back (a one-time proof). The step with `start: true` opens it. Athena's server seals
+ *                        what's kept into a ticket the app holds and sends back with the paste; the app can't read it.
+ *      exchange(pasted, kept)  the pasted text, swapped for tokens, with what start() kept. A paste that isn't right throws AppSignInPasteError
  *                        with a sentence for the owner ("That's the page's address, not the code").
  *      refresh(tokens)   new tokens from the stored ones, before a read. When the service won't renew them it throws
  *                        SignInAgain: the account shows "Sign in again", and nothing is deleted.
@@ -47,10 +50,21 @@ export interface StoredAppSignIn extends AppSignInTokens {
   signed_in_at: number;
 }
 
+/** A sign-in started on Athena's server: the page to open, and what the server keeps until the paste comes back. */
+export interface AppSignInStart {
+  url: string;
+  keep: Record<string, string>;
+}
+
+/** How long a started sign-in waits for the paste, in minutes. */
+export const START_MINUTES = 30;
+
 /** The contract a source's adapter implements (`DirectAdapter.appSignIn`). */
 export interface AppSignIn {
-  /** The pasted text, swapped for tokens. Throws AppSignInPasteError for a paste that isn't right. */
-  exchange(pasted: string): Promise<AppSignInTokens>;
+  /** A fresh sign-in link, for a service whose link carries a one-time proof. Without it, the steps' own links are used. */
+  start?(): AppSignInStart;
+  /** The pasted text, swapped for tokens, with what start() kept. Throws AppSignInPasteError for a paste that isn't right. */
+  exchange(pasted: string, kept?: Record<string, string>): Promise<AppSignInTokens>;
   /** New tokens from the stored ones. Throws SignInAgain when the service won't renew them. */
   refresh(tokens: AppSignInTokens): Promise<AppSignInTokens>;
 }

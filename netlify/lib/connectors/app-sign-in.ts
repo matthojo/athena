@@ -7,13 +7,18 @@
  * newer sign-in. When the service refuses (SignInAgain), the read fails with a LifeApiError the owner has to act on:
  * the account shows needs_auth, and its page says "Sign in again". Nothing is deleted.
  *
- * Tokens and the pasted text are never logged.
+ * startSignIn makes a fresh sign-in link for a source whose link carries a one-time proof (AppSignIn.start). What the
+ * source keeps is sealed into a ticket the app holds until the paste: the app can't read it, it opens only for that
+ * source, and only for START_MINUTES.
+ *
+ * Tokens, tickets and the pasted text are never logged.
  */
 import type { Connector, ConnectorSecrets } from "#lib/connectors";
 import { SOURCE_MANIFESTS } from "#sources/index";
 import type { SourceManifest } from "#lib/sources/types";
-import { AppSignInPasteError, SignInAgain, asAppSignIn, cleanPaste, needsRenewal, renewedSignIn, storedSignIn, type AppSignIn, type StoredAppSignIn } from "#lib/sources/app-sign-in";
+import { AppSignInPasteError, SignInAgain, START_MINUTES, asAppSignIn, cleanPaste, needsRenewal, renewedSignIn, storedSignIn, type AppSignIn, type StoredAppSignIn } from "#lib/sources/app-sign-in";
 import { AthenaInputError } from "#lib/db";
+import { openJson, sealJson } from "#lib/secret-box";
 import { LifeApiError, getJson, lifeTokenStore, type GetOptions, type LifeService } from "./lifelog-b-http";
 import { directFor } from "./direct";
 
@@ -29,24 +34,55 @@ export function appSignInSource(provider: string): (SourceManifest & { appSignIn
 /** "Sign in to PlayStation again": what the account says when the service refused the sign-in. */
 export const signInAgainText = (label: string) => `${label} ended Athena's sign-in. Sign in again to keep it up to date.`;
 
-/**
- * The pasted text, swapped for the secrets to seal: called when the account is added and when the owner signs in
- * again. A wrong paste, or a service that refuses it, comes back as an AthenaInputError in the owner's words.
- */
-export async function signInWithPaste(
-  provider: string,
-  pasted: unknown,
-  /** Tests: a made-up source and its contract, and the time. */
-  opts: { now?: number; source?: SourceManifest; flow?: AppSignIn } = {},
-): Promise<Pick<ConnectorSecrets, "token" | "tokens">> {
-  const now = opts.now ?? Date.now();
+/** Tests: a made-up source and its contract, and the time. */
+type FlowOptions = { now?: number; source?: SourceManifest; flow?: AppSignIn };
+
+function flowOf(provider: string, opts: FlowOptions) {
   const m = opts.source?.appSignIn ? (opts.source as ReturnType<typeof appSignInSource>) : appSignInSource(provider);
   const flow = opts.flow ?? directFor({ provider, auth_type: "token", oauth: {} })?.appSignIn;
   if (!m || !flow) throw new AthenaInputError("This service doesn't sign in with a code");
+  return { m, flow };
+}
+
+const ticketContext = (provider: string) => `app-sign-in-start\n${provider}`;
+/** No ticket, another source's, or one that ran out: the sign-in starts again from Athena. */
+const START_AGAIN = (m: { appSignIn: { paste: string } }) => `That sign-in has run out. Open the sign-in page from here again, then paste the new ${m.appSignIn.paste.toLowerCase()}.`;
+
+/** A fresh sign-in link, and the ticket that goes back with the paste. For a source whose contract has `start`. */
+export function startSignIn(provider: string, opts: FlowOptions = {}): { url: string; ticket: string; expires_at: string } {
+  const { flow } = flowOf(provider, opts);
+  if (!flow.start) throw new AthenaInputError("This service's sign-in page opens from its steps");
+  const now = opts.now ?? Date.now();
+  const begun = flow.start();
+  const exp = now + START_MINUTES * 60_000;
+  return { url: begun.url, ticket: sealJson({ keep: begun.keep, exp }, ticketContext(provider)), expires_at: new Date(exp).toISOString() };
+}
+
+/** What start() kept, from the ticket the app sent back: null when there's none, it's not this source's, or it ran out. */
+function keptOf(provider: string, ticket: unknown, now: number): Record<string, string> | null {
+  if (typeof ticket !== "string" || !ticket || ticket.length > 4000) return null;
+  try {
+    const t = openJson<{ keep?: Record<string, string>; exp?: number }>(ticket, ticketContext(provider));
+    return t?.keep && typeof t.exp === "number" && now <= t.exp ? t.keep : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The pasted text, swapped for the secrets to seal: called when the account is added and when the owner signs in
+ * again, with the ticket from startSignIn for a source that has one. A wrong paste, or a service that refuses it, comes
+ * back as an AthenaInputError in the owner's words.
+ */
+export async function signInWithPaste(provider: string, pasted: unknown, opts: FlowOptions & { ticket?: unknown } = {}): Promise<Pick<ConnectorSecrets, "token" | "tokens">> {
+  const now = opts.now ?? Date.now();
+  const { m, flow } = flowOf(provider, opts);
   const text = typeof pasted === "string" ? cleanPaste(pasted) : null;
   if (!text) throw new AthenaInputError(`Paste the ${m.appSignIn.paste.toLowerCase()} from ${m.label}`);
+  const kept = flow.start ? keptOf(provider, opts.ticket, now) : undefined;
+  if (kept === null) throw new AthenaInputError(START_AGAIN(m));
   try {
-    const tokens = storedSignIn(await flow.exchange(text), now, m.appSignIn.lastsDays);
+    const tokens = storedSignIn(await flow.exchange(text, kept), now, m.appSignIn.lastsDays);
     return { token: APP_SIGN_IN_TOKEN, tokens: { ...tokens } };
   } catch (error) {
     if (error instanceof AppSignInPasteError) throw new AthenaInputError(error.message);

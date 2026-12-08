@@ -19,7 +19,7 @@ import { connectorLogo } from "./brand-logo";
 import { plural, relativeTime } from "../lib/format";
 import { checkConnector, deleteConnector, updateConnector } from "../db/api";
 import { checkTools, openEditAccount, openRenameAccount, signInWhere, startSignIn } from "./connector-forms";
-import { appSignInGuide, appSignInNote, appSignInOf, REMINDS, showToggle, keyGuide, keyShape, setupBlock } from "./setup-steps";
+import { appSignInGuide, appSignInNote, appSignInOf, freshSignIn, REMINDS, showToggle, startsFresh, keyGuide, keyShape, setupBlock } from "./setup-steps";
 import { signInStanding } from "#lib/sources/app-sign-in";
 import { ownProblem, type AccountProblem } from "../lib/account-problem";
 import { calendarDate, inDays } from "../lib/format";
@@ -27,6 +27,7 @@ import { deviceZone, localToday } from "../lib/time";
 import { openConnected, type ConnectedContext } from "./account-connected";
 import { lastImportTitle, serverImportTitle, type ImportLine } from "../lib/youtube-import-memo";
 import { calendarsGroup } from "./calendar-picker";
+import { playersGroup } from "./account-players";
 import { accountMailPort, mailRulesGroup } from "./mail-rules";
 import {
   errorText,
@@ -107,9 +108,10 @@ export function accountProblem(c: Connector, usedBy: string[] = []): AccountProb
   const waiting = usedBy.length ? ` ${usedBy.length > 1 ? `${usedBy[0]} and ${usedBy.length - 1} more are` : `${usedBy[0]} is`} waiting on it.` : "";
   if (c.status === "pending") return { kind: "finish", title: `Finish connecting ${c.name}`, line: "Sign in so Athena can read it.", button: `Sign in to ${where}` };
   // App sign-in (lib/sources/app-sign-in.ts): the service ended it. Signing in again here keeps the account and its history.
-  if (c.status === "needs_auth" && c.auth_type === "token" && appSignInOf(c.provider))
+  const appSign = c.status === "needs_auth" && c.auth_type === "token" ? appSignInOf(c.provider) : null;
+  if (appSign)
     return (
-      ownProblem(c, { where, waiting, appSignIn: true }) ?? { kind: "again", title: `Sign in to ${serviceLabel(c)} again`, line: `${serviceLabel(c)} ended Athena's sign-in. Everything it read is kept.${waiting}`, button: null }
+      ownProblem(c, { where, waiting, appSignIn: appSign }) ?? { kind: "again", title: `Sign in to ${serviceLabel(c)} again`, line: `${serviceLabel(c)} ended Athena's sign-in. Everything it read is kept.${waiting}`, button: null }
     );
   if (/IT admin/i.test(detail)) return { kind: "admin", title: "Needs your IT admin", line: `Your organisation has to approve Athena first. Ask your IT admin, then sign in again.`, button: `Sign in to ${where}` };
   if (CLIENT_SECRET_EXPIRED.test(detail)) return { kind: "secret", title: `Your ${where} secret expired`, line: `Make a new one and paste it here.${waiting}`, button: null };
@@ -376,6 +378,9 @@ export function accountDetail(c: Connector, ctx: DetailContext): DetailView {
     const label = serviceLabel(c);
     const input = h("input", { class: "prop__input", type: "password", autocomplete: "off", spellcheck: "false", placeholder: "Paste it here", "aria-label": `${label} ${a.paste.toLowerCase()}` }) as HTMLInputElement;
     const show = showToggle(input, a.paste.toLowerCase());
+    // A sign-in link the server makes fresh (Nintendo's): its ticket goes back with the paste.
+    const fresh = startsFresh(a) ? freshSignIn(c.provider, `${label}'s sign-in page`) : null;
+    const shape = keyShape(c.provider);
     const state = h("p", { class: "acct-key__state", role: "status" });
     const save = h("button", { class: "btn btn--primary btn--block acct-problem__save", type: "button" }, "Sign in") as HTMLButtonElement;
     const say = (text: string, warn = false) => {
@@ -398,7 +403,7 @@ export function accountDetail(c: Connector, ctx: DetailContext): DetailView {
       say(`Signing in to ${label}…`);
       try {
         // The server swaps the code for a new sign-in before anything is saved: a bad paste changes nothing.
-        await updateConnector(c.id, { token: v });
+        await updateConnector(c.id, { token: v, ...(fresh?.ticket() ? { sign_in_ticket: fresh.ticket() } : {}) });
       } catch (err) {
         say(errorText(err, "Couldn't sign in."), true);
         save.disabled = false;
@@ -417,8 +422,15 @@ export function accountDetail(c: Connector, ctx: DetailContext): DetailView {
     }
     save.addEventListener("click", () => void submit());
     input.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), void submit()));
-    // No sign-in on paste: Show is there to check the code first, then Sign in sends it.
-    return h("div", { class: "app-sign-in__fix" }, setupBlock(appSignInGuide(preset, field)!), save);
+    input.addEventListener("input", () => say(""));
+    // No sign-in on paste: Show is there to check the code first, then Sign in sends it. A paste that isn't one is said at once.
+    input.addEventListener("paste", () =>
+      setTimeout(() => {
+        const v = input.value.trim();
+        if (v && shape && !shape.test.test(v)) say(`That doesn't look like a ${label} ${a.paste.toLowerCase()}. ${shape.hint}`, true);
+      })
+    );
+    return h("div", { class: "app-sign-in__fix" }, setupBlock(appSignInGuide(preset, field, fresh?.el)!), save);
   }
 
   /** "Sign in again" that opens the steps in place, and puts the cursor where the code goes once they're open. */
@@ -867,6 +879,8 @@ export function accountDetail(c: Connector, ctx: DetailContext): DetailView {
         return timelineGroup();
       case "playlists":
         return playlistsGroup();
+      case "players":
+        return playersGroup(c);
       case "drafts":
         return draftsGroup();
       case "invites":

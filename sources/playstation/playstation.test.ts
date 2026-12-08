@@ -8,7 +8,7 @@ import server from "./server";
 import { adapter } from "./adapter";
 
 const games = [
-  { game: "A Made-Up Game", platform: "PS5", title_id: "PPSA90001_00", link: "https://store.playstation.com/concept/9000001", minutes_total: 750, first_played_date: "2026-10-01", last_played_date: "2026-11-11" },
+  { game: "A Made-Up Game", platform: "PS5", title_id: "PPSA90001_00", cover: "https://image.api.playstation.com/vulcan/ap/rnd/000000/9001/made-up.png", link: "https://store.playstation.com/concept/9000001", minutes_total: 750, first_played_date: "2026-10-01", last_played_date: "2026-11-11" },
   { game: "An Invented Puzzle", platform: "PS4", title_id: "CUSA90002_00", link: "https://store.playstation.com/concept/9000002", minutes_total: 180, first_played_date: "2026-11-12", last_played_date: "2026-11-12" },
 ];
 
@@ -19,6 +19,8 @@ test("PlayStation: a played entry per game and day with its platform and total, 
     ["2026-11-12", "played", "2026-11-12:CUSA90002_00", "PS4 · 3 hours in total", 180],
   ]);
   assert.ok(recent.entries.every((e) => e.entry.note === undefined));
+  // The cover, on Sony's own image host, which the manifest lists.
+  assert.deepEqual(recent.entries.map((e) => e.entry.image), ["https://image.api.playstation.com/vulcan/ap/rnd/000000/9001/made-up.png", undefined]);
 });
 
 test("PlayStation: a refused sign-in is one the adapter names", async () => {

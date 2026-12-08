@@ -31,3 +31,11 @@ test("Athena's own wording stays when the source said nothing for the owner", ()
   assert.equal(ownProblem(acct({ status: "error" }), o), null);
   assert.equal(ownProblem(acct({ status: "connected" }), o), null);
 });
+
+test("App sign-in: a sentence the source fixes elsewhere (no console linked) gets Check again, not the sign-in steps", () => {
+  const elsewhere = "Example Arcade only keeps play time for a linked console. Link yours in its app, then check again.";
+  const sign = { owner: "", paste: "Link", steps: [], elsewhere: [elsewhere] };
+  assert.deepEqual(ownProblem(acct({ status_detail: elsewhere }), { ...o, appSignIn: sign }), { kind: "fix", title: "Athena can't read Example Arcade", line: elsewhere, button: "Check again", own: true });
+  // Anything else it says still asks for a new sign-in.
+  assert.equal(ownProblem(acct(), { ...o, appSignIn: sign })?.kind, "again");
+});

@@ -11,7 +11,7 @@ import { connectionFor, type CapabilityId, type SourceConnection, type SourceMan
 import type { Connector } from "../types";
 
 /** One source's own panels, named in its manifest's `panels` (YouTube's Takeout import, Spotify's playlists). */
-export const SOURCE_PANELS = ["watch-history", "reading-history", "viewing-history", "timeline", "playlists"] as const;
+export const SOURCE_PANELS = ["watch-history", "reading-history", "viewing-history", "timeline", "playlists", "players"] as const;
 export type SourcePanel = (typeof SOURCE_PANELS)[number];
 
 export type PanelId =
@@ -62,6 +62,8 @@ const PANELS: readonly PanelRule[] = [
   { id: "viewing-history", place: "reads", shows: (a) => named(a, "viewing-history") },
   { id: "timeline", place: "reads", shows: (a) => named(a, "timeline") },
   { id: "playlists", place: "reads", shows: (a) => named(a, "playlists") && !a.problem },
+  // Whose play counts on a console (account-players.ts): Nintendo names the players only once the account works.
+  { id: "players", place: "reads", shows: (a) => named(a, "players") && !a.problem },
   // Writes. A key-based account (no sign-in to repeat) shows them only once it's working.
   { id: "drafts", place: "writes", shows: (a) => a.provides.has("mail.drafts") },
   { id: "invites", place: "writes", shows: (a) => a.provides.has("calendar.rsvp") && a.direct && (a.auth === "oauth" || !a.problem) },

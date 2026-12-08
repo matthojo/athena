@@ -2,17 +2,21 @@
  * Nintendo Switch: minutes per game per day, read the way Nintendo Switch Parental Controls reads them, with App
  * sign-in (lib/sources/app-sign-in.ts). Nintendo has no developer API for play history.
  *
- * Signing in: the owner signs in on Nintendo's page (manifest.ts nintendoSignInPage) and copies the link on "Select
- * this person". exchange() swaps the code in that link for a session token, which lasts until Nintendo ends it, and
+ * Signing in: start() makes a sign-in link with a new one-time proof (PKCE) each time; Athena's server keeps the proof
+ * sealed until the link comes back. The owner signs in on Nintendo's page and copies the link on "Select this person".
+ * exchange() checks it's the link from that sign-in and swaps its code, with the proof, for a session token, which lasts until Nintendo ends it, and
  * refresh() swaps the session token for a short-lived ID token, the bearer the Parental Controls service takes.
  *
  * Reading: the consoles linked to Parental Controls, each one's daily summaries (minutes per player per game, recent days
  * only, dated in the owner's time zone), and its settings, which carry each game's name and cover. Minutes add
- * up across consoles and players; players' nicknames are never read into a tool's answer. Only GETs, and nothing that
- * changes a setting. With no console linked there is no play time at all: the tools say `no_console: true`.
+ * up across consoles and the players the owner counts (the account's page lists them; the ones switched off are kept
+ * in the account's `scope`). Players' nicknames are never read into a tool's answer: only the account's page shows
+ * them. Only GETs, and nothing that changes a setting. With no console linked there is no play time at all: opening
+ * the account says so in the owner's words (NO_CONSOLE), and the account's page shows it with Check again.
  *
  * Tokens and the pasted link are never logged.
  */
+import { createHash, randomBytes } from "node:crypto";
 import type { Connector, ConnectorSecrets } from "#lib/connectors";
 import { zonedToday, addDays } from "#lib/dates";
 import { AppSignInPasteError, SignInAgain, type AppSignIn, type AppSignInTokens } from "#lib/sources/app-sign-in";
@@ -35,21 +39,19 @@ import {
   withItems,
   type LifeTool,
 } from "#netlify/lib/connectors/lifelog-b-http";
-import manifest, { NINTENDO_CLIENT_ID, NINTENDO_REDIRECT, NINTENDO_VERIFIER } from "./manifest";
+import manifest, { NINTENDO_CLIENT_ID, NINTENDO_COVER_HOSTS, NINTENDO_REDIRECT, NO_CONSOLE, nintendoSignInLink } from "./manifest";
 
 export const NINTENDO_ACCOUNTS = "https://accounts.nintendo.com/connect/1.0.0/api";
 export const MOON_URL = "https://app.lp1.znma.srv.nintendo.net";
 const SERVICE = "nintendo-switch" as const;
 const LABEL = "Nintendo";
 
-export const NO_CONSOLE_NOTE =
-  "No console is linked to Parental Controls on this Nintendo Account, so Nintendo keeps no play time. Link one in the Nintendo Switch Parental Controls app; Athena reads it from then on.";
-export const DAYS_NOTE = "Nintendo only keeps recent days of play time. Minutes add up across consoles and players.";
+export const DAYS_NOTE = "Nintendo only keeps recent days of play time. Minutes add up across consoles and the players the owner counts.";
 
 // ---------- Signing in ----------
 
-/** What the owner pasted, read for the code in it. Throws AppSignInPasteError saying what to paste instead. */
-export function sessionCodeOf(pasted: string): string {
+/** What the owner pasted, read for the code and the sign-in it's from. Throws AppSignInPasteError saying what to paste instead. */
+export function sessionCodeOf(pasted: string): { code: string; state?: string } {
   const text = pasted.trim();
   if (/^https?:\/\//i.test(text)) {
     throw new AppSignInPasteError("That's the address of Nintendo's page. Copy the link on “Select this person” instead: press and hold it, or right-click it.");
@@ -60,7 +62,7 @@ export function sessionCodeOf(pasted: string): string {
   const params = new URLSearchParams(text.slice(text.indexOf("#") + 1 || text.length));
   const code = params.get("session_token_code");
   if (!code || !/^[A-Za-z0-9._-]{20,}$/.test(code)) throw new AppSignInPasteError("That link is cut short. Copy it again, all of it, and paste it here.");
-  return code;
+  return { code, state: params.get("state") ?? undefined };
 }
 
 /** POST to Nintendo's accounts service; the body parsed, or null when it isn't JSON. */
@@ -117,13 +119,23 @@ async function idToken(sessionToken: string): Promise<AppSignInTokens> {
   };
 }
 
+/** Started again from here: a link from an earlier sign-in, or none started. */
+const START_AGAIN = "That link is from an earlier sign-in. Open Nintendo's page from here again, then copy the new link.";
+
 export const nintendoSignIn: AppSignIn = {
-  async exchange(pasted) {
-    const code = sessionCodeOf(pasted);
-    const r = await post("/session_token", { form: { client_id: NINTENDO_CLIENT_ID, session_token_code: code, session_token_code_verifier: NINTENDO_VERIFIER } });
+  start() {
+    const verifier = randomBytes(32).toString("base64url");
+    const state = randomBytes(24).toString("base64url");
+    const challenge = createHash("sha256").update(verifier).digest("base64url");
+    return { url: nintendoSignInLink(challenge, state), keep: { verifier, state } };
+  },
+  async exchange(pasted, kept) {
+    const { code, state } = sessionCodeOf(pasted);
+    if (!kept?.verifier || (kept.state && state !== kept.state)) throw new AppSignInPasteError(START_AGAIN);
+    const r = await post("/session_token", { form: { client_id: NINTENDO_CLIENT_ID, session_token_code: code, session_token_code_verifier: kept.verifier } });
     const session = r.body?.session_token;
     if (r.status !== 200 || typeof session !== "string" || !session) {
-      throw new SignInAgain("Nintendo didn't accept that link. Sign in again and paste the new link straight away.");
+      throw new SignInAgain("Nintendo didn't accept that link. Open Nintendo's page from here again and paste the new link straight away.");
     }
     return idToken(session);
   },
@@ -146,7 +158,7 @@ interface PlayedGame {
 }
 interface DailySummary {
   date?: string;
-  players?: Array<{ playedGames?: PlayedGame[] }>;
+  players?: Array<{ profile?: { playerId?: string; nickname?: string }; playedGames?: PlayedGame[] }>;
 }
 interface Setting {
   parentalControlSetting?: { whitelistedApplicationList?: Listed[] };
@@ -162,14 +174,39 @@ export interface NintendoContext {
   tz: string;
   /** Today, in the owner's zone. */
   today(): string;
+  /** The consoles linked to Parental Controls, read once when the account opens. */
+  devices?: Device[];
+  /** Players the owner doesn't count, by Nintendo's player id. */
+  off?: ReadonlySet<string>;
 }
+
+/** The players the owner switched off, as the account's `scope` keeps them: Nintendo's player ids, space-separated. */
+export const playersOff = (scope: string | null | undefined): Set<string> => new Set((scope ?? "").split(/\s+/).filter((id) => /^[\w-]{1,100}$/.test(id)));
+
+/** The consoles linked to Parental Controls, with an id. */
+async function linkedDevices(ctx: NintendoContext): Promise<Device[]> {
+  if (ctx.devices) return ctx.devices;
+  const owned = await ctx.get<{ ownedDevices?: Device[] }>("/v2/actions/user/fetchOwnedDevices");
+  return (owned.ownedDevices ?? []).filter((d) => typeof d.deviceId === "string" && d.deviceId);
+}
+
+/** No console linked: Nintendo keeps no play time, and the owner has something to do in Nintendo's app. */
+const noConsole = () => new LifeApiError(SERVICE, 409, NO_CONSOLE, true);
 
 /** "Switch", "Switch 2": what the console is, never the name it was given. */
 export const consoleName = (generation: string | undefined) => (generation === "P01" ? "Switch 2" : "Switch");
 
-/** A cover's address: https only, the largest size Nintendo sends. */
+/** A cover's address: https on Nintendo's own image host only, the largest size Nintendo sends. */
 export function coverOf(image: unknown): string | undefined {
-  const pick = (v: unknown) => (typeof v === "string" && /^https:\/\//.test(v) ? v : undefined);
+  const pick = (v: unknown) => {
+    if (typeof v !== "string") return undefined;
+    try {
+      const u = new URL(v);
+      return u.protocol === "https:" && NINTENDO_COVER_HOSTS.includes(u.hostname) && !u.username && !u.password ? u.href : undefined;
+    } catch {
+      return undefined;
+    }
+  };
   if (typeof image === "string") return pick(image);
   if (!image || typeof image !== "object") return undefined;
   const o = image as Record<string, unknown>;
@@ -186,11 +223,10 @@ export interface DayGame {
   cover?: string;
 }
 
-/** Every game played on every day Nintendo keeps, newest day first, most played first. Null when no console is linked. */
-export async function playedDays(ctx: NintendoContext): Promise<DayGame[] | null> {
-  const owned = await ctx.get<{ ownedDevices?: Device[] }>("/v2/actions/user/fetchOwnedDevices");
-  const devices = (owned.ownedDevices ?? []).filter((d) => typeof d.deviceId === "string" && d.deviceId);
-  if (!devices.length) return null;
+/** Every game played on every day Nintendo keeps, by the players the owner counts: newest day first, most played first. */
+export async function playedDays(ctx: NintendoContext): Promise<DayGame[]> {
+  const devices = await linkedDevices(ctx);
+  if (!devices.length) throw noConsole();
   const byKey = new Map<string, DayGame>();
   await Promise.all(
     devices.map(async (d) => {
@@ -209,6 +245,8 @@ export async function playedDays(ctx: NintendoContext): Promise<DayGame[] | null
       for (const day of daily.dailySummaries ?? []) {
         if (typeof day.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day.date)) continue;
         for (const player of day.players ?? []) {
+          const who = player.profile?.playerId;
+          if (who && ctx.off?.has(who)) continue;
           for (const g of player.playedGames ?? []) {
             const id = g.applicationId ?? g.meta?.applicationId;
             const minutes = typeof g.playingTime === "number" && Number.isFinite(g.playingTime) ? Math.max(0, Math.round(g.playingTime)) : 0;
@@ -248,7 +286,6 @@ async function playedGames(ctx: NintendoContext, args: Record<string, unknown>) 
   const limit = arg.int(args, "limit", { min: 1, max: 200, fallback: 100 });
   const offset = decodeCursor<number>("nintendo:played", args.cursor) ?? 0;
   const all = await playedDays(ctx);
-  if (!all) return { items: [], no_console: true, note: NO_CONSOLE_NOTE };
   const inside = all.filter((g) => (!first || g.date >= first) && (!last || g.date <= last));
   return withItems(inside.slice(offset, offset + limit).map(row), {
     count: inside.length,
@@ -260,7 +297,6 @@ async function playedGames(ctx: NintendoContext, args: Record<string, unknown>) 
 
 async function recentlyPlayed(ctx: NintendoContext) {
   const all = await playedDays(ctx);
-  if (!all) return { items: [], no_console: true, note: NO_CONSOLE_NOTE };
   const from = addDays(ctx.today(), -13);
   const games = new Map<string, { game?: string; minutes: number; days: number; last: string; consoles: string[]; cover?: string }>();
   for (const g of all.filter((x) => x.date >= from)) {
@@ -284,7 +320,7 @@ export const NINTENDO_TOOLS: LifeTool<NintendoContext>[] = [
     name: "recently_played",
     summary: "See what you played lately",
     description:
-      "Games the owner played on Nintendo Switch or Switch 2 in the last two weeks, most played first: game, minutes in those two weeks, days played, last day played, console, cover image. Minutes add up across consoles. no_console: true means no console is linked to Parental Controls, not that nothing was played.",
+      "Games the owner played on Nintendo Switch or Switch 2 in the last two weeks, most played first: game, minutes in those two weeks, days played, last day played, console, cover image. Minutes add up across consoles and the players the owner counts.",
     inputSchema: { type: "object", properties: {} },
     annotations: readOnly,
     run: (ctx) => recentlyPlayed(ctx),
@@ -293,12 +329,37 @@ export const NINTENDO_TOOLS: LifeTool<NintendoContext>[] = [
     name: "played_games",
     summary: "See how long you played each day",
     description:
-      "Minutes played per game per day on Nintendo Switch or Switch 2, newest day first: date (the owner's local day), game, minutes, console, cover image, plus the window's total minutes. Filter with date (one local day) or after/before. Nintendo only keeps recent days. no_console: true means no console is linked to Parental Controls.",
+      "Minutes played per game per day on Nintendo Switch or Switch 2, newest day first: date (the owner's local day), game, minutes, console, cover image, plus the window's total minutes. Filter with date (one local day) or after/before. Nintendo only keeps recent days.",
     inputSchema: { type: "object", properties: { ...WINDOW_PROPS, limit: { type: "integer", minimum: 1, maximum: 200 }, ...CURSOR_PROP } },
     annotations: readOnly,
     run: playedGames,
   },
 ];
+
+/** One of Nintendo's players on the account, for the account's page only: never a tool's answer. */
+export interface NintendoPlayer {
+  id: string;
+  name: string;
+}
+
+/** Every player Nintendo's recent days name, across consoles, by name. */
+export async function nintendoPlayers(ctx: NintendoContext): Promise<NintendoPlayer[]> {
+  const devices = await linkedDevices(ctx);
+  if (!devices.length) throw noConsole();
+  const found = new Map<string, string>();
+  await Promise.all(
+    devices.map(async (d) => {
+      const daily = await ctx.get<{ dailySummaries?: DailySummary[] }>("/v2/actions/playSummary/fetchDailySummaries", { deviceId: d.deviceId! });
+      for (const day of daily.dailySummaries ?? []) {
+        for (const p of day.players ?? []) {
+          const id = p.profile?.playerId;
+          if (id && /^[\w-]{1,100}$/.test(id) && !found.has(id)) found.set(id, (p.profile?.nickname ?? "").trim().slice(0, 40));
+        }
+      }
+    }),
+  );
+  return [...found].map(([id, name]) => ({ id, name: name || "A player" })).sort((a, b) => a.name.localeCompare(b.name));
+}
 
 function refused(status: number, body: unknown): LifeApiError {
   if (status === 401 || status === 403) return new LifeApiError(SERVICE, 401, "Nintendo refused the sign-in.", true);
@@ -323,8 +384,11 @@ const moonHeaders = (tz: string): Record<string, string> => ({
   "X-Moon-App-Language": "en-GB",
 });
 
-/** Open the account: the sign-in, refreshed when it's needed. Nothing is read until a tool asks. */
-export async function openNintendo(connector: Connector, secrets: ConnectorSecrets, tz?: string): Promise<DirectAccount> {
+/**
+ * Open the account: the sign-in, refreshed when it's needed, and the consoles linked to Parental Controls (one read,
+ * which proves the sign-in works). None linked is the owner's to fix in Nintendo's app: NO_CONSOLE, as written.
+ */
+export async function openNintendo(connector: Connector, secrets: ConnectorSecrets, tz?: string): Promise<DirectAccount & { players(): Promise<NintendoPlayer[]> }> {
   const zone = tz ?? (await ownerZone());
   // Loaded here: app-sign-in.ts reads every source's server, this one included.
   const { AppSignInSession } = await import("#netlify/lib/connectors/app-sign-in");
@@ -333,6 +397,7 @@ export async function openNintendo(connector: Connector, secrets: ConnectorSecre
   const headers = moonHeaders(zone);
   const ctx: NintendoContext = {
     tz: zone,
+    off: playersOff(connector.scope),
     today: () => zonedToday(new Date(), zone),
     get: <T>(path: string, params: Record<string, string> = {}) => {
       const url = new URL(`${MOON_URL}${path}`);
@@ -340,7 +405,9 @@ export async function openNintendo(connector: Connector, secrets: ConnectorSecre
       return session.get<T>(url.toString(), { service: SERVICE, hosts: [new URL(MOON_URL).hostname], headers, refused, unreachable: `Couldn't reach ${LABEL}`, redirect: "error" });
     },
   };
-  return account(SERVICE, NINTENDO_TOOLS, ctx);
+  ctx.devices = await linkedDevices(ctx);
+  if (!ctx.devices.length) throw noConsole();
+  return { ...account(SERVICE, NINTENDO_TOOLS, ctx), players: () => nintendoPlayers(ctx) };
 }
 
 export const adapter: DirectAdapter = {

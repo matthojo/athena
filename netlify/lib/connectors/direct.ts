@@ -39,6 +39,11 @@ export interface DirectAccount {
   calendars?(): Promise<CalendarChoice[]>;
   /** Gmail and Outlook mail: labels for the owner's rules, the rules' preview, and what they kept out (mail-guard.ts). */
   mail?: MailAccount;
+  /**
+   * Consoles (Nintendo Switch): the account's players, for the owner to choose whose play counts on the account's
+   * page. Names go to that page only, never to a tool's answer. The ones switched off are kept in the account's `scope`.
+   */
+  players?(): Promise<Array<{ id: string; name: string }>>;
 }
 
 /** One meter (or the like) to pick: which group it fills and with what. */

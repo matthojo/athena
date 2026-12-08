@@ -25,13 +25,13 @@ import { SOURCE_SHEETS } from "#sources/sheets";
 import { SOURCE_MANIFESTS } from "#sources/index";
 import { countWord, plural } from "../lib/format";
 import { ownerRegion } from "#lib/region";
-import { checkConnector, createConnector, deleteConnector, findConnectorAddress, signInConnector, updateConnector } from "../db/api";
+import { checkConnector, createConnector, deleteConnector, fetchConnectors, findConnectorAddress, signInConnector, updateConnector } from "../db/api";
 import { addressFields } from "./address-fields";
 import { connectionGets, connectionSignIn, connectionTitle, errorText, serviceLabel } from "../lib/connectors-ui";
 import { sourceOf } from "./account-panels";
 import { fileAccount, type SourceManifest } from "#lib/sources/types";
 import { CONNECTOR_CATEGORIES, CONNECTOR_PRESETS, RECIPES, directApi, ownClientName, presetFor, regionsLine, regionTier, type ConnectorPreset, type OAuthGrant, type OAuthTokenAuth } from "#lib/connector-presets";
-import { appSignInGuide, appSignInNote, showToggle, clientGuide, keyGuide, keyShape, serverPages, setupBlock } from "./setup-steps";
+import { appSignInGuide, appSignInNote, freshSignIn, showToggle, startsFresh, clientGuide, keyGuide, keyShape, serverPages, setupBlock } from "./setup-steps";
 import { closeThen, openConnected, type ConnectedContext } from "./account-connected";
 import type { Connector, ConnectorAuthType, ConnectorOAuthSettings, ConnectorsState, RecipeId } from "../types";
 import { goToSignIn } from "../lib/sign-in-redirect";
@@ -694,6 +694,8 @@ function showConnect(sheet: SheetHandle, body: HTMLElement, state: ConnectorsSta
   // App sign-in (lib/sources/app-sign-in.ts): the "key" is a code from the service's website, swapped on the server.
   const appSign = isCustom ? null : (source?.appSignIn ?? null);
   if (appSign) token.setAttribute("aria-label", `${preset.label} ${appSign.paste.toLowerCase()}`);
+  // A sign-in link the server makes fresh (Nintendo's): its ticket goes back with the paste.
+  const fresh = startsFresh(appSign) ? freshSignIn(preset.id, `${preset.label}'s sign-in page`) : null;
   const shape = keyShape(preset.id);
   // A username that goes with the key (iCloud: an Apple ID and an app-specific password), checked as a pair.
   const userSpec = preset.username;
@@ -740,7 +742,7 @@ function showConnect(sheet: SheetHandle, body: HTMLElement, state: ConnectorsSta
     setTimeout(() => {
       const v = token.value.trim();
       if (!v) return;
-      if (shape && !shape.test.test(v)) return keyNote("warn", `That doesn't look like ${userSpec ? "an app-specific password" : `a ${preset.label} key`}. ${shape.hint}`);
+      if (shape && !shape.test.test(v)) return keyNote("warn", `That doesn't look like ${userSpec ? "an app-specific password" : `a ${preset.label} ${appSign ? appSign.paste.toLowerCase() : "key"}`}. ${shape.hint}`);
       if (username && !username.value.trim()) {
         keyNote("", `Add your ${userSpec!.label} and Athena checks both.`);
         username.focus();
@@ -789,7 +791,12 @@ function showConnect(sheet: SheetHandle, body: HTMLElement, state: ConnectorsSta
     keyState.textContent = text;
   }
   const keyGroup = appSign
-    ? section(`Sign in to ${preset.label}`, appSignInNote(appSign), setupBlock(appSignInGuide(preset, keyField)!), note("Athena swaps it for a sign-in it keeps encrypted on its server. The code itself isn't kept."))
+    ? section(
+        `Sign in to ${preset.label}`,
+        appSignInNote(appSign),
+        setupBlock(appSignInGuide(preset, keyField, fresh?.el)!),
+        note(`Athena swaps it for a sign-in it keeps encrypted on its server. The ${appSign.paste.toLowerCase()} itself isn't kept.`)
+      )
     : section(
         isCustom ? "Key" : userSpec ? "Your app-specific password" : `Your ${preset.label} key`,
         setupBlock(keyGuide(preset, keyField)),
@@ -1034,6 +1041,7 @@ function showConnect(sheet: SheetHandle, body: HTMLElement, state: ConnectorsSta
       if (auth === "token" && reusePair && pairFrom) payload.key_from = pairFrom.id;
       else if (auth === "token") {
         payload.token = token.value.trim();
+        if (fresh?.ticket()) payload.sign_in_ticket = fresh.ticket();
         if (username) payload.username = username.value.trim();
         if (credSpec) Object.assign(payload, { client_id: clientId.value.trim(), client_secret: clientSecret.value.trim(), token_url: tokenUrl!.value.trim() });
       }
@@ -1064,6 +1072,15 @@ function showConnect(sheet: SheetHandle, body: HTMLElement, state: ConnectorsSta
       try {
         finished(await checkConnector(created.id));
       } catch (err) {
+        // Signed in, with something to do at the service first (no console linked): the sign-in is kept, and the
+        // account's page says what to do, with Check again.
+        const elsewhere = appSign?.elsewhere;
+        const kept = elsewhere?.length && opts.connected?.openAccount ? (await fetchConnectors().catch(() => null))?.connectors.find((x) => x.id === created!.id) : undefined;
+        if (kept?.detail_for_owner && elsewhere?.includes(kept.status_detail?.trim() ?? "")) {
+          const openAccount = opts.connected!.openAccount!;
+          closeThen(sheet.close, () => openAccount(kept.id));
+          return;
+        }
         await deleteConnector(created.id).catch(() => undefined);
         // The key may be fine and the address not (a Mastodon server that can't be found): say that, in the service's words.
         const said = errorText(err, "");
