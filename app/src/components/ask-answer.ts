@@ -334,7 +334,7 @@ function sourceChip(s: AskSource, i: number, ctx: AskContext, sample: boolean): 
     ),
     s.url ? h("span", { class: "source__out", "aria-hidden": "true" }, icons.external()) : null,
   ];
-  const attrs = { class: `source${cover ? " source--cover" : ""}`, style: `--i:${i}`, "aria-label": `${sourceLabel(s)}${s.url ? " (opens outside Athena)" : ""}`, title: s.url && s.account ? `Open in ${s.account}` : s.title };
+  const attrs = { class: `source${cover ? ` source--cover${s.kind === "game" || s.kind === "games" ? " source--game" : ""}` : ""}`, style: `--i:${i}`, "aria-label": `${sourceLabel(s)}${s.url ? " (opens outside Athena)" : ""}`, title: s.url && s.account ? `Open in ${s.account}` : s.title };
   // External sources are real links (long-press to copy, open in a new tab); Athena's own open a sheet.
   const el = s.url && !sample ? h("a", { ...attrs, href: s.url, target: "_blank", rel: "noopener noreferrer" }, ...inner) : h("button", { ...attrs, type: "button" }, ...inner);
   if (!(s.url && !sample)) el.addEventListener("click", () => void openSource(s, ctx, sample, el));

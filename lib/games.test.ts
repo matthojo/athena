@@ -3,7 +3,7 @@
 // span before, platforms from the source's name, the timeline and its takeaway, one game's sheet.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildGames, duration, gameDetail, gameOfRefId, gameRefId, historyNote, platformName, previousSpan, resolvePeriod, spokenDuration, type GameRow } from "./games";
+import { buildGames, duration, gameDetail, gameOfRefId, gameRefId, historyNote, platformName, previousSpan, resolvePeriod, sinceWords, spokenDuration, startsFresh, type GameRow } from "./games";
 
 const TODAY = "2026-12-09"; // a Wednesday
 const row = (date: string, title: string | null, minutes: number | null, source = "steam", art: GameRow["art"] = null): GameRow => ({ date, source, title, minutes, art });
@@ -40,7 +40,7 @@ test("an earlier year: the switch lists years with play, the whole year by month
   assert.equal(g.days, 3);
   assert.equal(g.span_days, 365);
   // The history starts in June 2024: the part year is still compared, and says where the history starts.
-  assert.deepEqual(g.previous, { label: "2024", minutes: 60, days: 1, change: 1.75, history_from: "2024-06-01" });
+  assert.deepEqual(g.previous, { label: "2024", minutes: 60, days: 1, change: null, history_from: "2024-06-01" }, "the history starts partway through 2024: its time as it is, never a change");
   assert.equal(historyNote(g.previous!.history_from!), "Your games history starts in June 2024");
   const longer = buildGames([row("2023-11-01", "Harbour Lights", 5), ...rows], "2025", TODAY, { nameOf });
   assert.deepEqual(longer.previous, { label: "2024", minutes: 60, days: 1, change: 1.75 }, "a whole year before: no note");
@@ -151,7 +151,8 @@ test("nothing timed: counted by days, never as zero time", () => {
   assert.equal(g.minutes, 0);
   assert.equal(g.days, 2);
   assert.equal(g.per_day, 0);
-  assert.deepEqual(g.previous, { label: "last week", minutes: 0, days: 0, change: null, history_from: "2026-12-07" }, "the history starts this week: nothing before, and no change to give");
+  assert.equal(g.previous, undefined, "the history starts this week: no span before to compare against");
+  assert.equal(g.since, undefined, "and it starts on the week's first day, so the week isn't \"since\"");
   assert.equal(g.timeline.takeaway, "You played on 2 days.");
 });
 
@@ -198,4 +199,44 @@ test("one game as Ask cites it: its title as one plain token, read back as it wa
   assert.equal(gameOfRefId("month"), null);
   assert.equal(gameOfRefId("game:"), null);
   assert.equal(gameOfRefId("game:%E0%A4%A"), null, "a broken escape isn't a game");
+});
+
+test("since: only where part of what's on show has no data, from a platform whose history starts when it was connected", () => {
+  // Steam since March, a handheld connected in November (it only holds play from then), a console that loads its history.
+  const fresh = (s: string) => s !== "console";
+  const rows = [row("2026-03-10", "Harbour Lights", 60), row("2026-08-01", "Harbour Lights", 30), row("2026-11-02", "Moss Garden", null, "handheld"), row("2026-12-02", "Moss Garden", null, "handheld"), row("2026-09-15", "Night Ferry", 45, "console"), row("2026-12-08", "Harbour Lights", 20)];
+  const all = buildGames(rows, "all", TODAY, { nameOf, fresh });
+  assert.equal(all.since, undefined, "all time starts where the history does");
+  const by = (t: string) => all.top_games.find((g) => g.title === t)!;
+  assert.equal(by("Moss Garden").since, "2026-11-02", "the handheld's games count from when it was connected");
+  assert.equal(by("Harbour Lights").since, undefined, "Steam holds everything since the history starts");
+  assert.equal(by("Night Ferry").since, undefined, "a later first day on a platform that loads its history is just a later start");
+  assert.deepEqual(all.platforms.map((p) => [p.name, p.since ?? null]), [["Steam", null], ["Console", null], ["Handheld", "2026-11-02"]]);
+  assert.equal(sinceWords(by("Moss Garden").since!), "since November 2026");
+
+  const year = buildGames(rows, "year", TODAY, { nameOf, fresh });
+  assert.equal(year.since, "2026-03-10", "this year, the history starts in March");
+  assert.equal(year.top_games.find((g) => g.title === "Moss Garden")?.since, "2026-11-02");
+  const month = buildGames(rows, "month", TODAY, { nameOf, fresh });
+  assert.equal(month.since, undefined, "December is all covered");
+  assert.ok(month.top_games.every((g) => !g.since) && month.platforms.every((p) => !p.since));
+  assert.equal(month.previous?.history_from, undefined);
+
+  // A game's sheet covers everything held: "since" when its platform starts after the rest.
+  const sheet = gameDetail(rows, "moss garden", TODAY, nameOf, fresh)!;
+  assert.equal(sheet.since, "2026-11-02");
+  assert.equal(sheet.platforms[0].since, "2026-11-02");
+  assert.equal(gameDetail(rows, "Harbour Lights", TODAY, nameOf, fresh)!.since, undefined);
+});
+
+test("the comparison: none when the history starts after the span before", () => {
+  const g = buildGames([row("2026-12-02", "Harbour Lights", 60), row("2026-12-08", "Harbour Lights", 30)], "month", TODAY, { nameOf });
+  assert.equal(g.previous, undefined, "nothing held in November");
+  assert.equal(g.since, "2026-12-02", "and December is since the 2nd");
+});
+
+test("a source's history starts when it was connected unless it loads its history or imports a file", () => {
+  assert.equal(startsFresh("steam"), true, "Steam writes what it sees from then on");
+  assert.equal(startsFresh("lastfm"), false, "Last.fm loads its history");
+  assert.equal(startsFresh("not_a_source"), false, "an unknown source says nothing");
 });

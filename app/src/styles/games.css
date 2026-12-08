@@ -403,7 +403,13 @@
   white-space: nowrap;
 }
 
+.ga-rank__where {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .ga-rank__flag {
+  flex: none;
   color: var(--ink-3);
   font-style: italic;
 }
@@ -669,6 +675,13 @@
   font-size: var(--text-heading);
   font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
+}
+
+/* "since October 2026": what the figure covers, quieter than the figure. */
+.ga-sheet__since {
+  color: var(--ink-2);
+  font-size: var(--text-ui);
+  font-weight: var(--weight-medium);
 }
 
 .ga-sheet__meta {

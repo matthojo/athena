@@ -9,7 +9,7 @@
  */
 import type { AnswerReply, AnswerSource } from "#lib/answer-text";
 import { changeWord } from "#lib/house-trends";
-import { addDays, duration, gameRefId, historyNote } from "#lib/games";
+import { addDays, duration, gameRefId, historyNote, sinceWords } from "#lib/games";
 import { monthWord } from "#lib/music";
 import { dateFormat } from "#lib/region";
 import { sampleGame, sampleGameTitles, sampleGames } from "../db/sample-games";
@@ -40,10 +40,11 @@ async function oneGameAnswer(title: string): Promise<AnswerReply | null> {
   if (!d) return null;
   // The game by its own name, with its cover, as the server's answer has it (lib/answer-art.ts).
   const page: AnswerSource = { n: 1, kind: "games", id: gameRefId(d.title), url: null, title: d.title, date: d.last, account: null, ...(d.art ? { art: d.art } : {}) };
-  const since = `since ${monthWord(d.first)} ${d.first.slice(0, 4)}`;
+  // "Since" only when its platform's history starts after the rest: before then, Athena can't know.
+  const since = d.since ? ` ${sinceWords(d.since)}` : "";
   const daysWord = `${d.days} ${d.days === 1 ? "day" : "days"}`;
   const timed = d.timed && d.minutes > 0;
-  const parts = [timed ? `You've played ${d.title} for ${duration(d.minutes)} on ${daysWord} ${since} [1].` : `You've played ${d.title} on ${daysWord} ${since} [1]. Its platform doesn't record time, so it counts by days.`];
+  const parts = [timed ? `You've played ${d.title} for ${duration(d.minutes)} on ${daysWord}${since} [1].` : `You've played ${d.title} on ${daysWord}${since} [1]. Its platform doesn't record time, so it counts by days.`];
   // Its biggest stretch, by time (by days when there's no time).
   const size = (p: (typeof d.points)[number]) => (timed ? p.minutes : p.days);
   const most = d.points.reduce<(typeof d.points)[number] | null>((b, p) => (size(p) > (b ? size(b) : 0) ? p : b), null);
@@ -75,13 +76,15 @@ export async function sampleGamesAnswer(question: string): Promise<AnswerReply> 
   const parts = [`You've played for ${duration(g.minutes)} ${span}, on ${daysWord} [1].`];
   if (top && g.games > 1) parts.push(`You played ${top.title} most, for ${duration(top.minutes)}.`);
   const prev = g.previous;
-  if (prev?.change !== null && prev?.change !== undefined && prev.minutes) {
+  if (prev?.history_from && prev.minutes) {
+    // The history starts partway through the span before: its time as it is, never a change.
+    const by = period === "month" ? `By this day in ${prev.label}, you'd played` : period === "week" ? "By this point last week, you'd played" : period === "year" ? "By this point last year, you'd played" : `In ${prev.label}, you played`;
+    parts.push(`${by} ${duration(prev.minutes)}. ${historyNote(prev.history_from)}.`);
+  } else if (prev?.change !== null && prev?.change !== undefined && prev.minutes) {
     // Against the same days before: at this point last month, last week or last year.
     const then = period === "month" ? `at this point in ${prev.label}` : period === "week" ? "at this point last week" : period === "year" ? "at this point last year" : prev.label;
     const word = changeWord(prev.change);
     parts.push(word === "About the same" ? `That's about the same as ${then}.` : `That's ${word.toLowerCase()} than ${then}.`);
-    // The history starts partway through the span before: said beside the figure, as the page does.
-    if (prev.history_from) parts.push(`${historyNote(prev.history_from)}.`);
   }
   // The longest day, cited as that Day.
   const best = g.timeline.unit === "day" ? g.timeline.points.reduce<(typeof g.timeline.points)[number] | null>((b, p) => (!p.ahead && p.minutes > (b?.minutes ?? 0) ? p : b), null) : null;

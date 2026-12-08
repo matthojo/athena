@@ -23,5 +23,14 @@ test("every period has play, on several platforms, and a game with no time count
   assert.ok(past.period.kind === "past" && past.days > 0 && past.timeline.points.length === 12);
   assert.ok(past.previous && past.previous.minutes > 0, "compared with 2024, though the sample starts partway through it");
   assert.match(past.previous.history_from ?? "", /^2024-12-/, "and says where the history starts");
+  assert.equal(past.previous.change, null, "never as a change");
+  // The Switch was connected two months ago: its games and the platform count "since" on all time, nothing else does.
+  const all = await sampleGames("all");
+  const since = all.platforms.filter((x) => x.since);
+  assert.deepEqual(since.map((x) => x.name), ["Nintendo Switch"]);
+  assert.match(since[0].since!, /^2026-10-/);
+  assert.equal(all.since, undefined);
+  assert.equal((await sampleGame("Paper Kingdoms"))?.since, since[0].since);
+  assert.equal((await sampleGame("Lumen Drift"))?.since, undefined);
   setSampleGamesToday(null);
 });

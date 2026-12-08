@@ -45,7 +45,7 @@ import { workData, workNotes } from "./work-data";
 import { workSources } from "./capabilities/work";
 import { dayOf, projectDetail } from "./work-stats";
 import { gameData, gamesData } from "./games-data";
-import { duration as playTime, gameRefId, historyNote, type GamesData } from "./games";
+import { duration as playTime, gameRefId, historyMonth, historyNote, type GamesData } from "./games";
 
 /** What a ref can point at. The first six are the answer's old kinds; goal, trip and purchase open their sheets; watch is a Watch & read title. */
 export type { CiteKind } from "./answer-text";
@@ -209,7 +209,8 @@ export const READ_TOOLS: Anthropic.Tool[] = [
     description:
       "How much the owner plays games, as the Games page counts it from their Days (any games source): time played and days played in a period against the same span before, games played and how many were new, time on an average day they played and in an average week, the most played games with their time, days, platforms and first and last day, time by platform, the busiest stretch, and the last days they played. " +
       'For "how much did I play this month?", "what did I play most this year?", "how many hours on Steam in 2025?" or "when did I last play Hollow Mountain?". period is week, month, year, all or an earlier year (YYYY); default this month. game gives one game over everything instead: its time, days, platforms, first and last day, longest day and time each month. ' +
-      "A game with no time recorded counts by its days, never as zero time. When before has a note, the history starts partway through that span: give the note with the figure. " +
+      "A game with no time recorded counts by its days, never as zero time. When before has a note, the history starts partway through that span: give the earlier time as it is with the note, never as a percentage change. " +
+      'A since month (on the period, a game or a platform) means its history starts later than the rest of what\'s counted: say the figure is since then ("9 hours since December 2026"). Without one, don\'t say "since". ' +
       "Cite the ref it gives: a period's opens the Games page on that period, one game's opens that game.",
     input_schema: { type: "object", properties: { period: { type: "string", description: "week, month, year, all or YYYY" }, game: { type: "string", description: "A game's title" } } },
   },
@@ -626,9 +627,9 @@ export class ReadTools {
         title: g.title,
         ...time(g.minutes, g.timed),
         days_played: g.days,
-        first_played: g.first,
+        ...(g.since ? { since: historyMonth(g.since), first_recorded: g.first } : { first_played: g.first }),
         last_played: g.last,
-        platforms: g.platforms.map((p) => ({ name: p.name, ...time(p.minutes, p.minutes > 0), days: p.days })),
+        platforms: g.platforms.map((p) => ({ name: p.name, ...time(p.minutes, p.minutes > 0), days: p.days, ...(p.since ? { since: historyMonth(p.since) } : {}) })),
         ...(g.best ? { longest_day: { date: g.best.date, time: playTime(g.best.minutes), ref: this.dayRef(g.best.date) } } : {}),
         [`time_each_${g.unit}`]: g.points.filter((x) => x.days > 0).map((x) => ({ from: x.from, ...time(x.minutes, x.minutes > 0), days: x.days })),
       });
@@ -639,7 +640,7 @@ export class ReadTools {
     const ref = this.opts.cite("games", d.period.id, `Games · ${label}`, today);
     return this.out({
       ref,
-      period: { label: d.period.label, from: d.period.from, to: d.period.to },
+      period: { label: d.period.label, from: d.period.from, to: d.period.to, ...(d.since ? { since: historyMonth(d.since) } : {}) },
       ...time(d.minutes, d.timed),
       days_played: d.days,
       ...(d.span_days ? { days_in_period: d.span_days } : {}),
@@ -648,10 +649,10 @@ export class ReadTools {
       ...(d.untimed_games ? { games_with_no_time: d.untimed_games } : {}),
       ...(d.timed && d.per_day >= 1 ? { average_day_played: playTime(d.per_day) } : {}),
       ...(d.timed && d.per_week !== null && d.per_week >= 1 ? { average_week: playTime(d.per_week) } : {}),
-      ...(d.previous ? { before: { label: d.previous.label, ...time(d.previous.minutes, d.previous.minutes > 0), days_played: d.previous.days, ...(d.previous.change !== null && d.timed ? { change: changeWord(d.previous.change) } : {}), ...(d.previous.history_from ? { note: historyNote(d.previous.history_from) } : {}) } } : {}),
+      ...(d.previous ? { before: { label: d.previous.label, ...time(d.previous.minutes, d.previous.minutes > 0), days_played: d.previous.days, ...(d.previous.history_from ? { note: historyNote(d.previous.history_from) } : d.previous.change !== null && d.timed ? { change: changeWord(d.previous.change) } : {}) } } : {}),
       ...(d.timeline.takeaway ? { busiest: d.timeline.takeaway } : {}),
-      top_games: d.top_games.map((g) => ({ title: g.title, ...time(g.minutes, g.timed), days: g.days, platforms: g.platforms, first_played: g.first, last_played: g.last })),
-      platforms: d.platforms.map((p) => ({ name: p.name, ...time(p.minutes, p.minutes > 0), days: p.days, games: p.games })),
+      top_games: d.top_games.map((g) => ({ title: g.title, ...time(g.minutes, g.timed), days: g.days, platforms: g.platforms, ...(g.since ? { since: historyMonth(g.since), first_recorded: g.first } : { first_played: g.first }), last_played: g.last })),
+      platforms: d.platforms.map((p) => ({ name: p.name, ...time(p.minutes, p.minutes > 0), days: p.days, games: p.games, ...(p.since ? { since: historyMonth(p.since) } : {}) })),
       recent_days: d.recent.slice(0, 7).map((x) => ({ date: x.date, ref: this.dayRef(x.date), games: x.games, ...time(x.minutes, x.timed) })),
       ...(d.capped ? { note: "The earliest games aren't counted: there's more history than one read takes." } : {}),
     });

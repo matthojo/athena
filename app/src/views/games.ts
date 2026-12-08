@@ -31,7 +31,7 @@ import { openSheet } from "../components/sheet";
 import { openAsk } from "../lib/open-ask";
 import { dayHref } from "../lib/day-link";
 import { loadGame, loadGames, type GameDetail, type GamesData, type GamesDay, type GameStat, type GamesPoint, type PlatformStat } from "../db/games";
-import { bucketLabel, DEFAULT_PERIOD, duration, historyNote, spokenDuration } from "#lib/games";
+import { bucketLabel, DEFAULT_PERIOD, duration, historyNote, sinceWords, spokenDuration } from "#lib/games";
 import { monthWord } from "#lib/music";
 import type { ViewId } from "../components/nav";
 import { locale as ownerLocale } from "#lib/region";
@@ -70,7 +70,7 @@ function when(date: string, today: string, year = today.slice(0, 4)): string {
 
 /** A game's time, or its days when no time was given. */
 const timeOrDays = (g: { minutes: number; timed: boolean; days: number }) => (g.timed && g.minutes > 0 ? duration(g.minutes) : `${days(g.days)}`);
-const spokenTimeOrDays = (g: { minutes: number; timed: boolean; days: number }) => (g.timed && g.minutes > 0 ? spokenDuration(g.minutes) : `played on ${days(g.days)}`);
+const spokenTimeOrDays = (g: { minutes: number; timed: boolean; days: number; since?: string }) => `${g.timed && g.minutes > 0 ? spokenDuration(g.minutes) : `played on ${days(g.days)}`}${g.since ? ` ${sinceWords(g.since)}` : ""}`;
 
 const ico = (make: () => SVGSVGElement, cls = "ga-ico") => {
   const s = make();
@@ -88,26 +88,39 @@ function cover(art: GameStat["art"], title: string, cls: string): HTMLElement {
 
 function eyebrow(g: GamesData): string {
   const p = g.period;
-  if (p.kind === "week") return "This week so far";
-  if (p.kind === "month") return `${monthWord(g.today)} so far`;
-  if (p.kind === "year") return `${p.label} so far`;
-  if (p.kind === "past") return `In ${p.label}`;
-  const first = g.timeline.points.find((x) => x.days > 0)?.from;
-  return first ? `Since ${g.timeline.unit === "year" ? first.slice(0, 4) : `${monthWord(first)} ${first.slice(0, 4)}`}` : "All time";
+  // "Since" only when the history starts partway through the period: the rest of it has nothing to count.
+  const s = g.since;
+  if (p.kind === "week") return s ? `Since ${weekdayShort(s)} ${dayMonth(s)}` : "This week so far";
+  if (p.kind === "month") return s ? `Since ${dayMonth(s)}` : `${monthWord(g.today)} so far`;
+  if (p.kind === "year") return s ? `Since ${monthWord(s)}` : `${p.label} so far`;
+  if (p.kind === "past") return s ? `In ${p.label}, since ${monthWord(s)}` : `In ${p.label}`;
+  return "All time";
 }
 
-/** "↑ 18% on last week": a rise or fall in time played, neither good nor bad. */
+/**
+ * "↑ 18% on last week": a rise or fall in time played, neither good nor bad. When the history starts partway through
+ * the span before, a percentage would mislead: the earlier time as it is ("2024: 18h"), with where the history starts.
+ */
 function changeChip(g: GamesData): HTMLElement | null {
   const prev = g.previous;
-  if (!prev || prev.change === null || !g.timed) return null;
+  if (!prev || !g.timed) return null;
+  const Label = prev.label.replace(/^./, (c) => c.toUpperCase());
+  if (prev.history_from) {
+    if (!prev.minutes) return null;
+    const said = `${Label}: ${spokenDuration(prev.minutes)}. ${historyNote(prev.history_from)}`;
+    return h(
+      "span",
+      { class: "ga-compare", role: "group", "aria-label": said },
+      h("span", { class: "ga-chip is-same", "aria-hidden": "true" }, `${Label}: ${duration(prev.minutes)}`),
+      h("span", { class: "ga-compare__note", "aria-hidden": "true" }, historyNote(prev.history_from))
+    );
+  }
+  if (prev.change === null) return null;
   const p = Math.round(Math.abs(prev.change) * 100);
   const same = p < 3;
   const up = prev.change > 0;
   const words = same ? `About the same as ${prev.label}` : `${p}% ${up ? "more" : "less"} than ${prev.label}`;
-  const chip = h("span", { class: `ga-chip${same ? " is-same" : ""}`, "aria-label": words, title: words }, h("span", { "aria-hidden": "true" }, same ? "≈" : up ? "↑" : "↓"), h("span", { "aria-hidden": "true" }, same ? prev.label.replace(/^./, (c) => c.toUpperCase()) : `${p}% on ${prev.label}`));
-  // The history starts partway through the span before: the figure stands, and says so beside it.
-  if (!prev.history_from) return chip;
-  return h("span", { class: "ga-compare" }, chip, h("span", { class: "ga-compare__note" }, historyNote(prev.history_from)));
+  return h("span", { class: `ga-chip${same ? " is-same" : ""}`, "aria-label": words, title: words }, h("span", { "aria-hidden": "true" }, same ? "≈" : up ? "↑" : "↓"), h("span", { "aria-hidden": "true" }, same ? Label : `${p}% on ${prev.label}`));
 }
 
 /** The big figure: "12h 40m" with the units small, or days played when nothing has a time. */
@@ -185,7 +198,7 @@ function featureCard(g: GamesData, open: (title: string) => void): HTMLElement |
         "span",
         { class: "ga-feature__stat" },
         h("span", { class: "ga-feature__time" }, top.timed && top.minutes ? duration(top.minutes) : `Played on ${days(top.days)}`),
-        share ? h("span", { class: "ga-feature__share" }, `${share}% of your time`) : null
+        top.since || share ? h("span", { class: "ga-feature__share" }, [top.since ? sinceWords(top.since) : null, share ? `${share}% of your time` : null].filter(Boolean).join(" · ")) : null
       ),
       share ? h("span", { class: "ga-meter" }, h("span", { class: "ga-meter__fill", style: `width:${Math.max(2, share)}%` })) : null
     )
@@ -280,7 +293,7 @@ function gamesCard(g: GamesData, open: (title: string) => void): HTMLElement | n
             "span",
             { class: "ga-rank__body", "aria-hidden": "true" },
             h("span", { class: "ga-rank__top" }, h("span", { class: "ga-rank__name" }, x.title), h("span", { class: "ga-rank__time" }, timeOrDays(x))),
-            h("span", { class: "ga-rank__sub" }, x.platforms.join(" · "), timed ? null : h("span", { class: "ga-rank__flag" }, "No time recorded")),
+            h("span", { class: "ga-rank__sub" }, h("span", { class: "ga-rank__where" }, [x.platforms.join(" · "), x.since ? sinceWords(x.since) : null].filter(Boolean).join(" · ")), timed ? null : h("span", { class: "ga-rank__flag" }, "No time recorded")),
             h("span", { class: `ga-rank__track${timed ? "" : " is-untimed"}` }, h("span", { class: "ga-rank__fill", style: `width:${Math.max(2, timed ? width : (x.days / maxDays) * 100).toFixed(1)}%` }))
           )
         );
@@ -328,7 +341,7 @@ function platformsCard(g: GamesData): HTMLElement | null {
       ...ps.map((p, i) => {
         const value = timed && p.minutes ? duration(p.minutes) : days(p.days);
         const share = timed && p.minutes ? `${pct(p.minutes, total)}%` : "";
-        const sub = [`${num(p.games)} ${p.games === 1 ? "game" : "games"}`, timed && p.minutes ? days(p.days) : null, timed && !p.minutes ? "no time recorded" : null].filter(Boolean).join(" · ");
+        const sub = [`${num(p.games)} ${p.games === 1 ? "game" : "games"}`, timed && p.minutes ? days(p.days) : null, timed && !p.minutes ? "no time recorded" : null, p.since ? sinceWords(p.since) : null].filter(Boolean).join(" · ");
         return h(
           "li",
           { class: "ga-platform", style: sw(i) },
@@ -399,13 +412,14 @@ function gameBody(d: GameDetail, today: string): HTMLElement {
     h(
       "div",
       { class: "ga-sheet__words" },
-      h("p", { class: "ga-sheet__big" }, timed ? duration(d.minutes) : `Played on ${days(d.days)}`),
+      h("p", { class: "ga-sheet__big" }, timed ? duration(d.minutes) : `Played on ${days(d.days)}`, d.since ? h("span", { class: "ga-sheet__since" }, ` ${sinceWords(d.since)}`) : null),
       h("p", { class: "ga-sheet__meta" }, [timed ? `On ${days(d.days)}` : "No time recorded", d.platforms.map((p) => p.name).join(" and ")].filter(Boolean).join(" · "))
     ),
     h(
       "dl",
       { class: "ga-sheet__facts" },
-      h("div", {}, h("dt", {}, "First played"), h("dd", {}, dayMonth(d.first, true))),
+      // Before a platform's history starts, Athena can't know when the game was first played.
+      h("div", {}, h("dt", {}, d.since ? "First recorded" : "First played"), h("dd", {}, dayMonth(d.first, true))),
       h("div", {}, h("dt", {}, "Last played"), h("dd", {}, lastWord === "Today" || lastWord === "Yesterday" ? lastWord : dayMonth(d.last, true))),
       d.best ? h("div", {}, h("dt", {}, "Longest day"), h("dd", {}, h("a", { href: dayHref(d.best.date), class: "ga-sheet__link", "aria-label": `${spokenDuration(d.best.minutes)} on ${dayMonth(d.best.date, true)}. Open the day` }, duration(d.best.minutes), h("span", { class: "ga-sheet__when" }, dayMonth(d.best.date, d.best.date.slice(0, 4) !== today.slice(0, 4)))))) : null
     ),
@@ -443,13 +457,17 @@ function openGameSheet(title: string, today: string): void {
 let pendingGame: string | null = null;
 let openOnPage: ((title: string) => void) | null = null;
 
-/** The Games page with this game's sheet open on it (an Ask source, components/ask-answer.ts through lib/open-item.ts). */
+/**
+ * The Games page with this game's sheet open on it (an Ask source, components/ask-answer.ts through lib/open-item.ts).
+ * The sheet covers everything held, so the page behind it goes to All time.
+ */
 export function showGame(title: string): void {
   if (openOnPage && location.hash === "#/games") {
     openOnPage(title);
     return;
   }
   pendingGame = title;
+  keep("all");
   location.hash = "#/games";
 }
 
@@ -512,7 +530,10 @@ export function renderGames(ctx: { go: (view: ViewId) => void }): { el: HTMLElem
       return;
     }
     const open = (title: string) => openGameSheet(title, g.today);
-    openOnPage = open;
+    openOnPage = (title) => {
+      choose("all");
+      open(title);
+    };
     if (pendingGame) {
       const t = pendingGame;
       pendingGame = null;

@@ -32,20 +32,21 @@ test("a question naming one game is answered from that game, and cites it as its
   assert.equal(gameOfRefId(a.sources[0].id!), "Lumen Drift", "the ref opens Lumen Drift's sheet");
   assert.equal(a.sources[0].title, "Lumen Drift");
   assert.ok(a.sources[0].art?.id, "with its cover");
-  assert.ok(a.text.startsWith(`You've played Lumen Drift for ${duration(d.minutes)} on ${d.days} days since `), a.text);
+  assert.ok(a.text.startsWith(`You've played Lumen Drift for ${duration(d.minutes)} on ${d.days} days [1].`), `no "since": its platform holds everything since the history starts. ${a.text}`);
   assert.match(a.text, /You played it most in \w+ \d{4}, for /);
   assert.equal(a.sources[1]?.kind, "day", "the longest day is cited as that Day");
-  // A game with no time recorded counts by days.
+  // A game with no time recorded counts by days; its platform was connected later, so it's "since" then.
   const u = await sampleGamesAnswer("How much have I played paper kingdoms?");
-  assert.match(u.text, /^You've played Paper Kingdoms on \d+ days since .+ \[1\]\. Its platform doesn't record time, so it counts by days\./);
+  assert.match(u.text, /^You've played Paper Kingdoms on \d+ days since October 2026 \[1\]\. Its platform doesn't record time, so it counts by days\./);
   setSampleGamesToday(null);
 });
 
-test("a comparison with a span the history starts partway through keeps its figure and says where the history starts", async () => {
+test("a comparison with a span the history starts partway through gives the earlier time and where the history starts, no percentage", async () => {
   setSampleGamesToday("2026-12-09");
   const page = await sampleGames("2025");
   const a = await sampleGamesAnswer("How much did I play games in 2025?");
   assert.ok(page.previous?.history_from);
-  assert.ok(a.text.includes(`${historyNote(page.previous!.history_from!)}.`), a.text);
+  assert.ok(a.text.includes(`In 2024, you played ${duration(page.previous!.minutes)}. ${historyNote(page.previous!.history_from!)}.`), a.text);
+  assert.doesNotMatch(a.text, /more than|less than|about the same/i);
   setSampleGamesToday(null);
 });

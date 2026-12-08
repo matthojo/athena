@@ -3,13 +3,14 @@
  * four platforms, the same every time for a given date (seeded per day).
  * A couple of long-running favourites, games that arrive, get played hard
  * and fade, longer sessions at weekends, quiet weeks, and one platform that
- * gives no times (its games count as played, not as zero). Rows go through
+ * gives no times (its games count as played, not as zero) and was connected
+ * two months ago (its games count "since"). Rows go through
  * the same rules as the server's (lib/games.ts). Covers are drawn by
  * sample-days.
  */
 
 import { addSampleArt } from "./sample-days";
-import { buildGames, gameDetail, platformName, type GameDetail, type GameRow, type GamesData } from "#lib/games";
+import { buildGames, gameDetail, platformName, startsFresh, type GameDetail, type GameRow, type GamesData } from "#lib/games";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const localToday = () => {
@@ -49,6 +50,10 @@ function seeded(key: string): () => number {
 
 /** Sources the sample writes that may not be in this copy's catalogue, with the names Days would show. */
 const NAMES: Record<string, string> = { xbox: "Xbox", playstation: "PlayStation", switch: "Nintendo Switch" };
+/** Days ago each source was connected, when later than the rest: it has nothing from before (so its games count "since"). */
+const CONNECTED: Record<string, number> = { switch: 60 };
+/** The rest load their history, bar a catalogue source that says otherwise. */
+const fresh = (source: string) => source in CONNECTED || startsFresh(source);
 const nameOf = (source: string) => NAMES[source] ?? platformName(source);
 
 interface Game {
@@ -99,7 +104,7 @@ const DAYS = 730;
 let cache: { today: string; rows: GameRow[] } | null = null;
 
 function weightOn(g: Game, ago: number): number {
-  if (ago > g.from || ago < g.until) return 0;
+  if (ago > g.from || ago < g.until || ago > (CONNECTED[g.source] ?? Infinity)) return 0;
   let w = g.weight;
   // A new game gets played a lot at first, and fades towards its end.
   if (g.from - ago < 30) w *= 2.5;
@@ -139,12 +144,12 @@ function rows(): GameRow[] {
 }
 
 export async function sampleGames(period: string): Promise<GamesData> {
-  return buildGames(empty ? [] : rows(), period, today(), { nameOf });
+  return buildGames(empty ? [] : rows(), period, today(), { nameOf, fresh });
 }
 
 /** Every sample game's title, for sample Ask to spot one named in a question. */
 export const sampleGameTitles = (): string[] => GAMES.map((g) => g.title);
 
 export async function sampleGame(title: string): Promise<GameDetail | null> {
-  return gameDetail(rows(), title, today(), nameOf);
+  return gameDetail(rows(), title, today(), nameOf, fresh);
 }

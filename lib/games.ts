@@ -15,7 +15,7 @@
  */
 import type { DayArt } from "./day-types";
 import { change, mondayOf, monthWord, nameKey } from "./music";
-import { entrySourceName } from "./capabilities/plays-registry";
+import { entrySourceName, manifestOf } from "./capabilities/plays-registry";
 import { locale as ownerLocale } from "./region";
 
 export { change, nameKey };
@@ -36,6 +36,17 @@ export type NameOf = (source: string) => string;
 export const platformName: NameOf = (source) => entrySourceName(source) ?? (source.charAt(0).toUpperCase() + source.slice(1)).replace(/_/g, " ");
 
 /** "past" is an earlier year, whole: its id is the year ("2025"). */
+/**
+ * Does a source's history start when it was connected? True when its manifest has no history load and no file import
+ * (it writes only what it sees from then on), so its first day held is where its history starts. False when it can
+ * hold earlier play, or isn't known: then nothing is said about where it starts.
+ */
+export type StartsFresh = (source: string) => boolean;
+export const startsFresh: StartsFresh = (source) => {
+  const m = manifestOf(source);
+  return !!m && !m.loadsHistory && !m.importer;
+};
+
 export type GamesPeriodKind = "week" | "month" | "year" | "past" | "all";
 export interface GamesPeriod {
   /** week, month, year, all, or an earlier year ("2025"). */
@@ -58,6 +69,8 @@ export interface GameStat {
   /** The first day this game was ever played (across everything held). */
   first: string;
   last: string;
+  /** When its platforms' history starts after the period does (a source connected later): its time counts from this day. */
+  since?: string;
   art?: DayArt;
 }
 
@@ -66,6 +79,8 @@ export interface PlatformStat {
   minutes: number;
   days: number;
   games: number;
+  /** When this platform's history starts after the period does: its first day held. */
+  since?: string;
 }
 
 export interface GamesPoint {
@@ -110,6 +125,8 @@ export interface GamesData {
   days: number;
   /** Days in the period so far (null for all time). */
   span_days: number | null;
+  /** The first day held, when the history starts after the period does (never for all time, which starts there). */
+  since?: string;
   games: number;
   /** Games played with no time given by any entry. */
   untimed_games: number;
@@ -119,8 +136,9 @@ export interface GamesData {
   per_week: number | null;
   /**
    * The same span before (last week to the same weekday, last month to the same day, last year to the same date, the
-   * year before an earlier year). None for all time. `history_from` is the first day played, when the history starts
-   * after that span begins (a source connected last spring): the figure stands, with historyNote beside it.
+   * year before an earlier year). None for all time, or when the history starts after that span. `history_from` is
+   * the first day played, when the history starts partway through it (a source connected last spring): the earlier
+   * time is given as it is, with historyNote beside it, and never as a change.
    */
   previous?: { label: string; minutes: number; days: number; change: number | null; history_from?: string };
   top_games: GameStat[];
@@ -139,6 +157,8 @@ export interface GameDetail {
   days: number;
   first: string;
   last: string;
+  /** When its platforms' history starts after everything else's: its time counts from this day. */
+  since?: string;
   unit: "day" | "month" | "year";
   points: GamesPoint[];
   platforms: PlatformStat[];
@@ -230,7 +250,13 @@ export function gameOfRefId(id: string): string | null {
 }
 
 /** Said beside a comparison whose span starts before the history does: "Your games history starts in June 2024". */
-export const historyNote = (first: string): string => `Your games history starts in ${monthWord(first)} ${first.slice(0, 4)}`;
+export const historyNote = (first: string): string => `Your games history starts in ${historyMonth(first)}`;
+
+/** "December 2026": the month a history starts, as "since" says it. */
+export const historyMonth = (date: string): string => `${monthWord(date)} ${date.slice(0, 4)}`;
+
+/** A figure that only covers part of what's on show: "since December 2026". */
+export const sinceWords = (date: string): string => `since ${historyMonth(date)}`;
 
 const n = (v: number) => v.toLocaleString(ownerLocale());
 
@@ -363,7 +389,35 @@ function accumulate(rows: GameRow[], nameOf: NameOf): Map<string, GameAcc> {
 
 const platformsOf = (g: GameAcc) => [...g.byPlatform.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name]) => name);
 
-function platformStats(rows: GameRow[], nameOf: NameOf): PlatformStat[] {
+/**
+ * Where each platform's history starts: its first day held, for a platform whose sources only hold play from when they
+ * were connected (StartsFresh). A platform with a source that can hold earlier play has none: a later first day there
+ * just means the owner started playing on it later.
+ */
+function platformStarts(rows: GameRow[], nameOf: NameOf, fresh: StartsFresh): Map<string, string> {
+  const first = new Map<string, string>();
+  const older = new Set<string>();
+  for (const r of rows) {
+    if (!titled(r)) continue;
+    const name = nameOf(r.source);
+    if (!fresh(r.source)) older.add(name);
+    const f = first.get(name);
+    if (!f || r.date < f) first.set(name, r.date);
+  }
+  for (const name of older) first.delete(name);
+  return first;
+}
+
+/**
+ * "Since" only where part of what's on show has no data: the earliest start among these platforms, when it's after
+ * the view's own start (the period's first day, or the first day held for all time and a game's sheet).
+ */
+function sinceOf(platforms: string[], starts: Map<string, string>, viewStart: string | null): string | undefined {
+  const first = platforms.map((p) => starts.get(p)).filter((d): d is string => !!d).sort()[0];
+  return first && viewStart && first > viewStart ? first : undefined;
+}
+
+function platformStats(rows: GameRow[], nameOf: NameOf, since?: (name: string) => string | undefined): PlatformStat[] {
   const by = new Map<string, { minutes: number; days: Set<string>; games: Set<string> }>();
   for (const r of rows) {
     if (!titled(r)) continue;
@@ -374,7 +428,12 @@ function platformStats(rows: GameRow[], nameOf: NameOf): PlatformStat[] {
     p.games.add(nameKey(r.title));
     by.set(name, p);
   }
-  return [...by.entries()].map(([name, p]) => ({ name, minutes: p.minutes, days: p.days.size, games: p.games.size })).sort(byTime);
+  return [...by.entries()]
+    .map(([name, p]) => {
+      const from = since?.(name);
+      return { name, minutes: p.minutes, days: p.days.size, games: p.games.size, ...(from ? { since: from } : {}) };
+    })
+    .sort(byTime);
 }
 
 /** First and last day each game was played, over every row held. */
@@ -395,14 +454,19 @@ function firstLast(rows: GameRow[]): Map<string, { first: string; last: string }
 
 // ---------- The page ----------
 
-export function buildGames(all: GameRow[], periodId: string | null | undefined, today: string, opts: { capped?: boolean; nameOf?: NameOf } = {}): GamesData {
+export function buildGames(all: GameRow[], periodId: string | null | undefined, today: string, opts: { capped?: boolean; nameOf?: NameOf; fresh?: StartsFresh } = {}): GamesData {
   const nameOf = opts.nameOf ?? platformName;
   const period = resolvePeriod(periodId, today);
   const rows = all.filter((r) => r.date <= today && titled(r));
   const here = rows.filter((r) => inSpan(r.date, period.from, period.to));
   const seen = firstLast(rows);
   const firstEver = rows.reduce<string | null>((m, r) => (!m || r.date < m ? r.date : m), null);
-  const prev = previousSpan(period);
+  // No span to compare against when the history starts after it.
+  const span = previousSpan(period);
+  const prev = span && !(firstEver && firstEver > span.to) ? span : null;
+  const starts = platformStarts(rows, nameOf, opts.fresh ?? startsFresh);
+  const viewStart = period.from ?? firstEver;
+  const since = (platforms: string[]) => sinceOf(platforms, starts, viewStart);
 
   const games = accumulate(here, nameOf);
   const ranked = [...games.entries()].map(([k, g]) => ({ k, g, minutes: g.minutes, days: g.days.size, title: g.title })).sort(byTime);
@@ -426,22 +490,27 @@ export function buildGames(all: GameRow[], periodId: string | null | undefined, 
     timed,
     days: dayMap.size,
     span_days: spanDays,
+    ...(period.from && firstEver && firstEver > period.from ? { since: firstEver } : {}),
     games: games.size,
     untimed_games: [...games.values()].filter((g) => !g.timed).length,
     per_day: timedDays ? minutes / timedDays : 0,
     per_week: weeks === null ? null : minutes / weeks,
-    ...(prev ? { previous: { label: prev.label, minutes: beforeMinutes, days: new Set(before.map((r) => r.date)).size, change: change(minutes, beforeMinutes), ...(firstEver && firstEver > prev.from ? { history_from: firstEver } : {}) } } : {}),
-    top_games: ranked.slice(0, TOP_GAMES).map(({ k, g }) => ({
-      title: g.title,
-      minutes: g.minutes,
-      timed: g.timed,
-      days: g.days.size,
-      platforms: platformsOf(g),
-      first: seen.get(k)!.first,
-      last: seen.get(k)!.last,
-      ...(g.art ? { art: g.art } : {}),
-    })),
-    platforms: platformStats(here, nameOf),
+    ...(prev ? { previous: { label: prev.label, minutes: beforeMinutes, days: new Set(before.map((r) => r.date)).size, ...(firstEver && firstEver > prev.from ? { change: null, history_from: firstEver } : { change: change(minutes, beforeMinutes) }) } } : {}),
+    top_games: ranked.slice(0, TOP_GAMES).map(({ k, g }) => {
+      const from = since(platformsOf(g));
+      return {
+        title: g.title,
+        minutes: g.minutes,
+        timed: g.timed,
+        days: g.days.size,
+        platforms: platformsOf(g),
+        first: seen.get(k)!.first,
+        last: seen.get(k)!.last,
+        ...(from ? { since: from } : {}),
+        ...(g.art ? { art: g.art } : {}),
+      };
+    }),
+    platforms: platformStats(here, nameOf, (name) => since([name])),
     timeline: timeline(period, here),
     new_count: period.from ? ranked.filter(({ k }) => seen.get(k)!.first >= period.from!).length : 0,
     recent: [...dayMap.entries()]
@@ -465,11 +534,17 @@ export function buildGames(all: GameRow[], periodId: string | null | undefined, 
 }
 
 /** One game over everything held: time by month (by day inside one month, by year past three years), platforms, first and last day. Null when never played. */
-export function gameDetail(all: GameRow[], title: string, today: string, nameOf: NameOf = platformName): GameDetail | null {
+export function gameDetail(all: GameRow[], title: string, today: string, nameOf: NameOf = platformName, fresh: StartsFresh = startsFresh): GameDetail | null {
   const key = nameKey(title);
-  const rows = all.filter((r) => r.date <= today && titled(r) && nameKey(r.title) === key).sort((a, b) => a.date.localeCompare(b.date));
+  const held = all.filter((r) => r.date <= today && titled(r));
+  const rows = held.filter((r) => nameKey(r.title!) === key).sort((a, b) => a.date.localeCompare(b.date));
   if (!rows.length) return null;
   const g = accumulate(rows, nameOf).get(key)!;
+  // The sheet covers everything held: "since" when this game's platforms start after the rest do.
+  const firstEver = held.reduce((m, r) => (r.date < m ? r.date : m), rows[0].date);
+  const starts = platformStarts(held, nameOf, fresh);
+  const since = (name: string) => sinceOf([name], starts, firstEver);
+  const from = sinceOf(platformsOf(g), starts, firstEver);
   const first = rows[0].date;
   const last = rows[rows.length - 1].date;
   // A game played inside one month reads best by day.
@@ -485,9 +560,10 @@ export function gameDetail(all: GameRow[], title: string, today: string, nameOf:
     days: g.days.size,
     first,
     last,
+    ...(from ? { since: from } : {}),
     unit: t.unit,
     points: t.points.filter((x) => !x.ahead),
-    platforms: platformStats(rows, nameOf),
+    platforms: platformStats(rows, nameOf, since),
     ...(best && best[1] > 0 ? { best: { date: best[0], minutes: best[1] } } : {}),
     ...(g.art ? { art: g.art } : {}),
   };

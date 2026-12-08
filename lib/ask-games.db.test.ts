@@ -52,6 +52,7 @@ test("Ask's games tool: the page's figures for a period or one game, cited as th
   assert.equal(past.ref, "games:2025");
   assert.equal(cited.get("games:2025"), "Games · 2025");
   assert.deepEqual({ time: past.time, games: past.top_games.map((g: { title: string }) => g.title) }, { time: "2h", games: ["Harbour Lights"] });
+  assert.equal(past.before, undefined, "the history starts after 2024: nothing to compare against");
   assert.equal(JSON.parse(await t.run("games", { period: "2026" })).ref, "games:year", "this year by its number is This year");
   assert.match(await t.run("games", { period: "2027" }), /2027 hasn't happened yet/);
 
@@ -59,6 +60,7 @@ test("Ask's games tool: the page's figures for a period or one game, cited as th
   assert.equal(one.ref, "games:game:Harbour%20Lights", "one game is cited as its own sheet, by the title the page shows");
   assert.equal(cited.get("games:game:Harbour%20Lights"), "Harbour Lights");
   assert.deepEqual({ title: one.title, time: one.time, days: one.days_played, first: one.first_played, last: one.last_played }, { title: "Harbour Lights", time: "3h 45m", days: 3, first: "2025-03-02", last: "2026-12-02" });
+  assert.equal(one.since, undefined, "its platform holds everything since the history starts: no \"since\"");
   assert.deepEqual(one.longest_day, { date: "2025-03-02", time: "2h", ref: "day:2025-03-02" });
   assert.ok(Array.isArray(one.time_each_month) && one.time_each_month.length === 3, "only the months it was played");
   // Its source carries the cover its played entries hold.
