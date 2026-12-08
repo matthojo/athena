@@ -39,7 +39,7 @@ export type AnswerSourceKind =
   | "watch"
   // The Work page for a period (lib/ask-tools.ts `work`): its id is month, quarter, year or YYYY.
   | "work"
-  // The Games page for a period (lib/ask-tools.ts `games`): its id is week, month, year, all or YYYY.
+  // The Games page (lib/ask-tools.ts `games`): its id is a period (week, month, year, all or YYYY), or game:<title> for one game's sheet.
   | "games"
   | "meeting"
   | "email"

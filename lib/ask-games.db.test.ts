@@ -56,11 +56,15 @@ test("Ask's games tool: the page's figures for a period or one game, cited as th
   assert.match(await t.run("games", { period: "2027" }), /2027 hasn't happened yet/);
 
   const one = JSON.parse(await t.run("games", { game: "harbour lights" }));
-  assert.equal(one.ref, "games:all");
-  assert.equal(cited.get("games:all"), "Games · Harbour Lights");
+  assert.equal(one.ref, "games:game:Harbour%20Lights", "one game is cited as its own sheet, by the title the page shows");
+  assert.equal(cited.get("games:game:Harbour%20Lights"), "Harbour Lights");
   assert.deepEqual({ title: one.title, time: one.time, days: one.days_played, first: one.first_played, last: one.last_played }, { title: "Harbour Lights", time: "3h 45m", days: 3, first: "2025-03-02", last: "2026-12-02" });
   assert.deepEqual(one.longest_day, { date: "2025-03-02", time: "2h", ref: "day:2025-03-02" });
   assert.ok(Array.isArray(one.time_each_month) && one.time_each_month.length === 3, "only the months it was played");
+  // Its source carries the cover its played entries hold.
+  const { sourceCovers } = await import("./answer-art");
+  const [src] = await sourceCovers([{ n: 1, kind: "games", id: "game:Harbour%20Lights", url: null, title: "Harbour Lights", date: one.last_played, account: null }]);
+  assert.deepEqual(src.art, { id: "art-harbour", w: 460, h: 215 });
   assert.match(await t.run("games", { game: "Hidden Game" }), /no play of a game called "Hidden Game"/, "a hidden entry isn't there");
 
   await assert.rejects(t.run("games", { period: "last week" }));

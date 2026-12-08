@@ -45,7 +45,7 @@ import { workData, workNotes } from "./work-data";
 import { workSources } from "./capabilities/work";
 import { dayOf, projectDetail } from "./work-stats";
 import { gameData, gamesData } from "./games-data";
-import { duration as playTime, type GamesData } from "./games";
+import { duration as playTime, gameRefId, historyNote, type GamesData } from "./games";
 
 /** What a ref can point at. The first six are the answer's old kinds; goal, trip and purchase open their sheets; watch is a Watch & read title. */
 export type { CiteKind } from "./answer-text";
@@ -209,7 +209,8 @@ export const READ_TOOLS: Anthropic.Tool[] = [
     description:
       "How much the owner plays games, as the Games page counts it from their Days (any games source): time played and days played in a period against the same span before, games played and how many were new, time on an average day they played and in an average week, the most played games with their time, days, platforms and first and last day, time by platform, the busiest stretch, and the last days they played. " +
       'For "how much did I play this month?", "what did I play most this year?", "how many hours on Steam in 2025?" or "when did I last play Hollow Mountain?". period is week, month, year, all or an earlier year (YYYY); default this month. game gives one game over everything instead: its time, days, platforms, first and last day, longest day and time each month. ' +
-      "A game with no time recorded counts by its days, never as zero time. Cite the ref it gives: it opens the Games page.",
+      "A game with no time recorded counts by its days, never as zero time. When before has a note, the history starts partway through that span: give the note with the figure. " +
+      "Cite the ref it gives: a period's opens the Games page on that period, one game's opens that game.",
     input_schema: { type: "object", properties: { period: { type: "string", description: "week, month, year, all or YYYY" }, game: { type: "string", description: "A game's title" } } },
   },
   {
@@ -608,7 +609,7 @@ export class ReadTools {
 
   /**
    * Time played, from Days' played entries, with the Games page's own figures (lib/games-data.ts). Cited as the
-   * Games page for the period; one game is cited as the page over all time.
+   * Games page for the period; one game as its own sheet there (games:game:<title>).
    */
   private async games(input: z.infer<typeof inputs.games>): Promise<string> {
     const today = this.today;
@@ -619,7 +620,7 @@ export class ReadTools {
     if (input.game) {
       const g = await gameData(input.game, today);
       if (!g) return `Athena has no play of a game called ${JSON.stringify(input.game)}.`;
-      const ref = this.opts.cite("games", "all", `Games · ${g.title}`, g.last);
+      const ref = this.opts.cite("games", gameRefId(g.title), g.title, g.last);
       return this.out({
         ref,
         title: g.title,
@@ -647,7 +648,7 @@ export class ReadTools {
       ...(d.untimed_games ? { games_with_no_time: d.untimed_games } : {}),
       ...(d.timed && d.per_day >= 1 ? { average_day_played: playTime(d.per_day) } : {}),
       ...(d.timed && d.per_week !== null && d.per_week >= 1 ? { average_week: playTime(d.per_week) } : {}),
-      ...(d.previous ? { before: { label: d.previous.label, ...time(d.previous.minutes, d.previous.minutes > 0), days_played: d.previous.days, ...(d.previous.change !== null && d.timed ? { change: changeWord(d.previous.change) } : {}) } } : {}),
+      ...(d.previous ? { before: { label: d.previous.label, ...time(d.previous.minutes, d.previous.minutes > 0), days_played: d.previous.days, ...(d.previous.change !== null && d.timed ? { change: changeWord(d.previous.change) } : {}), ...(d.previous.history_from ? { note: historyNote(d.previous.history_from) } : {}) } } : {}),
       ...(d.timeline.takeaway ? { busiest: d.timeline.takeaway } : {}),
       top_games: d.top_games.map((g) => ({ title: g.title, ...time(g.minutes, g.timed), days: g.days, platforms: g.platforms, first_played: g.first, last_played: g.last })),
       platforms: d.platforms.map((p) => ({ name: p.name, ...time(p.minutes, p.minutes > 0), days: p.days, games: p.games })),

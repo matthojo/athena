@@ -51,8 +51,15 @@ export async function openItem(open: { kind: string; id: string }): Promise<bool
       }
       location.hash = "#/work";
       return true;
-    // The Games page, on the period Ask counted (lib/ask-tools.ts `games`): week, month, year, YYYY or all.
-    case "games":
+    // The Games page (lib/ask-tools.ts `games`): one game opens its sheet there; a period (week, month, year, YYYY or all) opens the page on it.
+    case "games": {
+      if (/^game:/i.test(open.id)) {
+        const [{ gameOfRefId }, { showGame }] = await Promise.all([import("#lib/games"), import("../views/games")]);
+        const game = gameOfRefId(open.id);
+        if (game) showGame(game);
+        else gone();
+        return true;
+      }
       try {
         localStorage.setItem("athena.games.period", open.id);
       } catch {
@@ -60,6 +67,7 @@ export async function openItem(open: { kind: string; id: string }): Promise<bool
       }
       location.hash = "#/games";
       return true;
+    }
     case "goal": {
       const g = (await loadGoals()).items.find((x) => x.id === open.id);
       if (g) openGoalSheet(g);

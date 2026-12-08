@@ -544,9 +544,9 @@ test("history: the last twelve turns, with what each reply cited (eight at most,
   assert.equal(parseAnswerHistory([{ role: "assistant", text: "x".repeat(9000) }])[0].text.length, 6000);
   assert.deepEqual(parseAnswerHistory([{ role: "user", text: "hi" }]), [{ role: "user", text: "hi" }], "the old shape still reads");
   assert.equal(historySourcesBlock([{ role: "user", text: "hi" }, { role: "assistant", text: "hello" }]), "");
-  // The Games page for a period is a ref like Work's: week, month, year, all or a year.
-  const [, games] = parseAnswerHistory([{ role: "user", text: "How much did I play?" }, { role: "assistant", text: "2h [1].", refs: ["games:month", "GAMES:2025", "games:all", "games:quarter", "games:next"] }]);
-  assert.deepEqual(games.refs, ["games:month", "games:2025", "games:all"]);
+  // The Games page for a period is a ref like Work's: week, month, year, all or a year; one game is games:game:<title>, encoded.
+  const [, games] = parseAnswerHistory([{ role: "user", text: "How much did I play?" }, { role: "assistant", text: "2h [1].", refs: ["games:month", "GAMES:2025", "games:all", "games:quarter", "games:next", "games:game:Lumen%20Drift", "games:game:Lumen Drift", "games:game:<b>"] }]);
+  assert.deepEqual(games.refs, ["games:month", "games:2025", "games:all", "games:game:lumen%20drift"]);
 });
 
 test("the model is told what earlier replies cited, but a citation still needs a tool result from this run", async () => {

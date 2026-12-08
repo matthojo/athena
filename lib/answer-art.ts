@@ -1,7 +1,8 @@
 /**
  * Covers for what an answer cites: a film's poster, a show's, a video's
- * thumbnail, a book's cover, a game's header, an album's or a track's
- * sleeve, and a Watch & read title's own. The app shows such a source as a
+ * thumbnail, a book's cover, a game's header (a Steam link's, or the one a
+ * Games page game's played entries hold), an album's or a track's sleeve,
+ * and a Watch & read title's own. The app shows such a source as a
  * card (app/src/components/ask-answer.ts).
  *
  * Only sources a tool really returned get here (answer.ts drops the rest),
@@ -17,6 +18,7 @@
 import { attachArt, linkHints, readingArt, type ArtHint, type ArtRef } from "./art";
 import type { AnswerSource } from "./answer-text";
 import { q } from "./db";
+import { gameOfRefId } from "./games";
 import { isEncryptedPlaceholder } from "./encrypted";
 import { kindWords, NEUTRAL_STATUS, progressWords, type ReadingProgress, type ReadingStatus } from "./watch-read";
 
@@ -99,6 +101,17 @@ export async function sourceCovers(sources: AnswerSource[], opts: { budgetMs?: n
         const row = withArt.find((r) => r.id === s.id);
         if (row) out[i] = { ...s, detail: watchDetail(row), ...(row.art ? { art: row.art } : {}) };
       }
+    }
+
+    // One game from the Games page (games:game:<title>): the cover its played entries already hold, if any.
+    const games = out.map((s, i) => ({ s, i, title: s.kind === "games" && s.id ? gameOfRefId(s.id) : null })).filter((x) => x.title && !x.s.art);
+    if (games.length) {
+      const { gameData } = await import("./games-data");
+      const held = await Promise.all(games.map((x) => gameData(x.title!, "9999-12-31")));
+      games.forEach((x, k) => {
+        const art = held[k]?.art;
+        if (art) out[x.i] = { ...out[x.i], art: { id: art.id, w: art.w, h: art.h, ...(art.tone ? { tone: art.tone } : {}) } };
+      });
     }
 
     // Everything else that has a cover to look for.

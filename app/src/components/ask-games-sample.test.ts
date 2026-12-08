@@ -3,8 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isGamesQuestion, sampleGamesAnswer } from "./ask-games-sample";
-import { sampleGames, setSampleGamesToday } from "../db/sample-games";
-import { duration } from "#lib/games";
+import { sampleGame, sampleGames, setSampleGamesToday } from "../db/sample-games";
+import { duration, gameOfRefId, historyNote } from "#lib/games";
 
 test("a question about games, not about what was played at the weekend", () => {
   for (const q of ["How much have I played this month?", "Which games did I play most in 2025?", "How long did I play games this week?"]) assert.ok(isGamesQuestion(q), q);
@@ -21,5 +21,31 @@ test("this month by default, an earlier year when named; the page cited first, t
   const past = await sampleGamesAnswer("Which games did I play most in 2025?");
   assert.deepEqual([past.sources[0].id, past.sources[0].title], ["2025", "Games · 2025"]);
   assert.equal(past.sources.length, 1, "a year goes by month: no single longest day");
+  setSampleGamesToday(null);
+});
+
+test("a question naming one game is answered from that game, and cites it as its own sheet", async () => {
+  setSampleGamesToday("2026-12-09");
+  const d = (await sampleGame("Lumen Drift"))!;
+  const a = await sampleGamesAnswer("How much have I played Lumen Drift? When did I play it most?");
+  assert.equal(a.sources[0].kind, "games");
+  assert.equal(gameOfRefId(a.sources[0].id!), "Lumen Drift", "the ref opens Lumen Drift's sheet");
+  assert.equal(a.sources[0].title, "Lumen Drift");
+  assert.ok(a.sources[0].art?.id, "with its cover");
+  assert.ok(a.text.startsWith(`You've played Lumen Drift for ${duration(d.minutes)} on ${d.days} days since `), a.text);
+  assert.match(a.text, /You played it most in \w+ \d{4}, for /);
+  assert.equal(a.sources[1]?.kind, "day", "the longest day is cited as that Day");
+  // A game with no time recorded counts by days.
+  const u = await sampleGamesAnswer("How much have I played paper kingdoms?");
+  assert.match(u.text, /^You've played Paper Kingdoms on \d+ days since .+ \[1\]\. Its platform doesn't record time, so it counts by days\./);
+  setSampleGamesToday(null);
+});
+
+test("a comparison with a span the history starts partway through keeps its figure and says where the history starts", async () => {
+  setSampleGamesToday("2026-12-09");
+  const page = await sampleGames("2025");
+  const a = await sampleGamesAnswer("How much did I play games in 2025?");
+  assert.ok(page.previous?.history_from);
+  assert.ok(a.text.includes(`${historyNote(page.previous!.history_from!)}.`), a.text);
   setSampleGamesToday(null);
 });

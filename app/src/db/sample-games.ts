@@ -142,6 +142,9 @@ export async function sampleGames(period: string): Promise<GamesData> {
   return buildGames(empty ? [] : rows(), period, today(), { nameOf });
 }
 
+/** Every sample game's title, for sample Ask to spot one named in a question. */
+export const sampleGameTitles = (): string[] => GAMES.map((g) => g.title);
+
 export async function sampleGame(title: string): Promise<GameDetail | null> {
   return gameDetail(rows(), title, today(), nameOf);
 }
