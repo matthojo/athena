@@ -47,7 +47,7 @@ import { errorText, RECIPE_ICON } from "../lib/connectors-ui";
 import { collectionTitle, quietDays, whenPhrase, type RunLike } from "../lib/collection-words";
 import { agoShort, publishSources, type Problem, type SourcesHealth } from "../lib/sources-health";
 import { CONNECTOR_CATEGORIES, CONNECTOR_PRESETS, isCustomServer, presetFor, RECIPES } from "#lib/connector-presets";
-import { takeAccountAsk, takeSourcesAsk } from "../lib/sources-ask";
+import { onSourcesAsk, takeAccountAsk, takeSourcesAsk } from "../lib/sources-ask";
 import { fileAccount } from "#lib/sources/types";
 import { sourceOf } from "./account-panels";
 import { IPHONE_SECTION, SOURCES_SECTION, type ConnectorSection } from "../lib/settings-sections";
@@ -533,7 +533,7 @@ function sourcesSection(opts: { connected: string | null }): { el: HTMLElement; 
         { class: "row src-row src-row--account", type: "button", "data-id": c.id },
         connectorLogo(c),
         h("span", { class: "row__body" }, h("span", { class: "row__title" }, c.name), h("span", { class: "row__meta" }, (!problem && signInEnding(c)) || meta)),
-        h("span", { class: "row__trail" }, problem ? statusWord(problem.kind === "down" ? "muted" : "warn", problem.kind === "key" && presetFor(c.provider).username ? "New password needed" : (ACCOUNT_WORD[problem.kind] ?? "Needs you")) : null, useIt ? h("span", { class: "src-use-gap" }) : null, chevron())
+        h("span", { class: "row__trail" }, problem ? statusWord(problem.kind === "down" ? "muted" : "warn", problem.kind === "key" && presetFor(c.provider).username ? "New password needed" : problem.own ? "Needs you" : (ACCOUNT_WORD[problem.kind] ?? "Needs you")) : null, useIt ? h("span", { class: "src-use-gap" }) : null, chevron())
       ),
       useIt
     );
@@ -737,6 +737,8 @@ function sourcesSection(opts: { connected: string | null }): { el: HTMLElement; 
   };
   window.addEventListener("online", onOnline);
   window.addEventListener("offline", onOffline);
+  // A reminder tapped while Sources is showing (main.ts keeps the view): open what it asks for now.
+  const offAsk = onSourcesAsk(() => state && openAskedGroup());
 
   addTop.hidden = true;
   body.replaceChildren(
@@ -761,6 +763,7 @@ function sourcesSection(opts: { connected: string | null }): { el: HTMLElement; 
       clearTimeout(poll);
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
+      offAsk();
       for (const sh of [...sheets].reverse()) sh.close();
     },
   };

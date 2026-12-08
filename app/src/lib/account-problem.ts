@@ -12,6 +12,8 @@ export interface AccountProblem {
   line: string;
   /** The fix button's words; null when the fix is inline (a key or secret field) or there's nothing to press. */
   button: string | null;
+  /** The line is the source's own words: Sources' row says "Needs you", not what Athena would guess ("Sign-in ended"). */
+  own?: true;
 }
 
 /**
@@ -26,8 +28,8 @@ export function ownProblem(
   if (c.status !== "needs_auth" || !c.detail_for_owner || !said) return null;
   const title = `Athena can't read ${c.name}`;
   const line = `${said}${o.waiting}`;
-  if (c.auth_type === "token") return { kind: o.appSignIn ? "again" : "key", title, line, button: null };
-  if (c.auth_type === "none") return { kind: "fix", title, line, button: "Check again" };
-  if (c.oauth?.grant === "client_credentials") return { kind: "settings", title, line, button: "Sign-in settings" };
-  return { kind: "signin", title, line, button: `Sign in to ${o.where}` };
+  if (c.auth_type === "token") return { kind: o.appSignIn ? "again" : "key", title, line, button: null, own: true };
+  if (c.auth_type === "none") return { kind: "fix", title, line, button: "Check again", own: true };
+  if (c.oauth?.grant === "client_credentials") return { kind: "settings", title, line, button: "Sign-in settings", own: true };
+  return { kind: "signin", title, line, button: `Sign in to ${o.where}`, own: true };
 }

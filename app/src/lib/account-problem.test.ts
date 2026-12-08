@@ -11,12 +11,12 @@ const acct = (over: Partial<Connector> = {}) =>
 const o = { where: "Example Arcade", waiting: "", appSignIn: false };
 
 test("App sign-in: the source's words, and the paste box to sign in again", () => {
-  assert.deepEqual(ownProblem(acct(), { ...o, appSignIn: true }), { kind: "again", title: "Athena can't read Example Arcade", line: said, button: null });
+  assert.deepEqual(ownProblem(acct(), { ...o, appSignIn: true }), { kind: "again", title: "Athena can't read Example Arcade", line: said, button: null, own: true });
 });
 
 test("each way of signing in keeps its usual fix", () => {
   assert.equal(ownProblem(acct(), o)?.kind, "key");
-  assert.deepEqual(ownProblem(acct({ auth_type: "none" }), o), { kind: "fix", title: "Athena can't read Example Arcade", line: said, button: "Check again" });
+  assert.deepEqual(ownProblem(acct({ auth_type: "none" }), o), { kind: "fix", title: "Athena can't read Example Arcade", line: said, button: "Check again", own: true });
   assert.deepEqual(ownProblem(acct({ auth_type: "oauth" }), o)?.button, "Sign in to Example Arcade");
   assert.equal(ownProblem(acct({ auth_type: "oauth", oauth: { grant: "client_credentials" } as Connector["oauth"] }), o)?.kind, "settings");
 });
