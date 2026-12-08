@@ -147,6 +147,8 @@ export interface GamesData {
   /** Games first played in the period; 0 for all time. */
   new_count: number;
   recent: GamesDay[];
+  /** Each platform name on the page with the entry source it comes from, for the app to draw its mark. */
+  platform_sources: Record<string, string>;
   capped?: boolean;
 }
 
@@ -162,6 +164,8 @@ export interface GameDetail {
   unit: "day" | "month" | "year";
   points: GamesPoint[];
   platforms: PlatformStat[];
+  /** Each platform name with the entry source it comes from, for the app to draw its mark. */
+  platform_sources: Record<string, string>;
   /** The longest day with this game. */
   best?: { date: string; minutes: number };
   art?: DayArt;
@@ -389,6 +393,17 @@ function accumulate(rows: GameRow[], nameOf: NameOf): Map<string, GameAcc> {
 
 const platformsOf = (g: GameAcc) => [...g.byPlatform.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name]) => name);
 
+/** Each platform name with an entry source behind it (the first seen), so the app can draw that source's mark. */
+function platformSources(rows: GameRow[], nameOf: NameOf): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const r of rows) {
+    if (!titled(r)) continue;
+    const name = nameOf(r.source);
+    if (!(name in out)) out[name] = r.source;
+  }
+  return out;
+}
+
 /**
  * Where each platform's history starts: its first day held, for a platform whose sources only hold play from when they
  * were connected (StartsFresh). A platform with a source that can hold earlier play has none: a later first day there
@@ -532,6 +547,7 @@ export function buildGames(all: GameRow[], periodId: string | null | undefined, 
           ...(art ? { art } : {}),
         };
       }),
+    platform_sources: platformSources(here, nameOf),
     ...(opts.capped ? { capped: true } : {}),
   };
 }
@@ -567,6 +583,7 @@ export function gameDetail(all: GameRow[], title: string, today: string, nameOf:
     unit: t.unit,
     points: t.points.filter((x) => !x.ahead),
     platforms: platformStats(rows, nameOf, since),
+    platform_sources: platformSources(rows, nameOf),
     ...(best && best[1] > 0 ? { best: { date: best[0], minutes: best[1] } } : {}),
     ...(g.art ? { art: g.art } : {}),
   };

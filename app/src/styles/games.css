@@ -396,16 +396,16 @@
 
 .ga-rank__sub {
   display: flex;
-  gap: var(--space-xs);
-  overflow: hidden;
+  flex-wrap: wrap;
+  gap: 0 var(--space-xs);
   color: var(--ink-3);
   font-size: var(--text-meta);
   white-space: nowrap;
 }
 
+/* Platforms, then "since October 2026": wraps rather than cut what the time covers. */
 .ga-rank__where {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
 }
 
 .ga-rank__flag {
@@ -774,4 +774,34 @@
 
 .ga-sheet__ask {
   align-self: flex-start;
+}
+
+/* ---------- Platform marks ---------- */
+
+/* A platform's name after its source's mark (components/platform-mark.ts), the mark sized to the line's text. */
+.ga-plat {
+  white-space: nowrap;
+}
+
+.platform-mark {
+  display: inline-block;
+  width: 1.05em;
+  height: 1.05em;
+  margin-right: 0.3em;
+  vertical-align: -0.17em;
+}
+
+.ga-since {
+  white-space: nowrap;
+}
+
+.platform-mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* A mark in its brand's own colour (Xbox's green) is lifted on the dark theme, so it reads on a dark card. */
+:root:where([data-scheme="dark"]) .platform-mark--brand svg {
+  filter: brightness(1.55) saturate(1.1);
 }

@@ -28,6 +28,7 @@ import { pageHead } from "../components/page-head";
 import { barChart } from "../components/house-charts";
 import { artTile, initialsOf } from "../components/day-art";
 import { openSheet } from "../components/sheet";
+import { platformMark } from "../components/platform-mark";
 import { openAsk } from "../lib/open-ask";
 import { dayHref } from "../lib/day-link";
 import { loadGame, loadGames, type GameDetail, type GamesData, type GamesDay, type GameStat, type GamesPoint, type PlatformStat } from "../db/games";
@@ -78,6 +79,11 @@ const ico = (make: () => SVGSVGElement, cls = "ga-ico") => {
   s.setAttribute("aria-hidden", "true");
   return s;
 };
+
+/** Platform names, each after its source's mark: "[mark] Steam and [mark] Xbox". The mark is decorative; the name says it. */
+function named(names: string[], sources: Record<string, string>, sep: string): Array<HTMLElement | string> {
+  return names.flatMap((n, i) => [...(i ? [sep] : []), h("span", { class: "ga-plat" }, platformMark(sources[n]), n)]);
+}
 
 /** A game's cover, in a 16:9 frame (a store header's shape) so a row of them lines up. */
 function cover(art: GameStat["art"], title: string, cls: string): HTMLElement {
@@ -183,7 +189,7 @@ function featureCard(g: GamesData, open: (title: string) => void): HTMLElement |
   const share = g.games > 1 && g.timed && top.timed && g.minutes ? pct(top.minutes, g.minutes) : 0;
   // On an earlier year's page the last day may be in another year: say which.
   const last = g.period.kind === "past" ? dayMonth(top.last, true) : when(top.last, g.today);
-  const meta = [top.platforms.join(" and "), g.timed && top.timed && top.days > 1 ? `on ${days(top.days)}` : null, `last played ${/^(Today|Yesterday)$/.test(last) ? last.toLowerCase() : last}`].filter(Boolean).join(" · ");
+  const rest = [g.timed && top.timed && top.days > 1 ? `on ${days(top.days)}` : null, `last played ${/^(Today|Yesterday)$/.test(last) ? last.toLowerCase() : last}`].filter(Boolean).join(" · ");
   const b = h(
     "button",
     { class: "ga-feature", type: "button", "aria-label": `Most played: ${top.title}, ${spokenTimeOrDays(top)}${share ? `, ${share}% of your time` : ""}. Open` },
@@ -193,7 +199,7 @@ function featureCard(g: GamesData, open: (title: string) => void): HTMLElement |
       { class: "ga-feature__body", "aria-hidden": "true" },
       h("span", { class: "ga-feature__eyebrow" }, "Most played"),
       h("span", { class: "ga-feature__title" }, top.title),
-      h("span", { class: "ga-feature__meta" }, meta),
+      h("span", { class: "ga-feature__meta" }, ...named(top.platforms, g.platform_sources, " and "), ` · ${rest}`),
       h(
         "span",
         { class: "ga-feature__stat" },
@@ -293,7 +299,7 @@ function gamesCard(g: GamesData, open: (title: string) => void): HTMLElement | n
             "span",
             { class: "ga-rank__body", "aria-hidden": "true" },
             h("span", { class: "ga-rank__top" }, h("span", { class: "ga-rank__name" }, x.title), h("span", { class: "ga-rank__time" }, timeOrDays(x))),
-            h("span", { class: "ga-rank__sub" }, h("span", { class: "ga-rank__where" }, [x.platforms.join(" · "), x.since ? sinceWords(x.since) : null].filter(Boolean).join(" · ")), timed ? null : h("span", { class: "ga-rank__flag" }, "No time recorded")),
+            h("span", { class: "ga-rank__sub" }, h("span", { class: "ga-rank__where" }, ...named(x.platforms, g.platform_sources, " · "), x.since ? " · " : "", x.since ? h("span", { class: "ga-since" }, sinceWords(x.since)) : null), timed ? null : h("span", { class: "ga-rank__flag" }, "No time recorded")),
             h("span", { class: `ga-rank__track${timed ? "" : " is-untimed"}` }, h("span", { class: "ga-rank__fill", style: `width:${Math.max(2, timed ? width : (x.days / maxDays) * 100).toFixed(1)}%` }))
           )
         );
@@ -346,7 +352,7 @@ function platformsCard(g: GamesData): HTMLElement | null {
           "li",
           { class: "ga-platform", style: sw(i) },
           h("span", { class: "ga-platform__dot", "aria-hidden": "true" }),
-          h("span", { class: "ga-platform__body" }, h("span", { class: "ga-platform__name" }, p.name), h("span", { class: "ga-platform__sub" }, sub)),
+          h("span", { class: "ga-platform__body" }, h("span", { class: "ga-platform__name" }, ...named([p.name], g.platform_sources, "")), h("span", { class: "ga-platform__sub" }, sub)),
           h("span", { class: "ga-platform__value" }, value, share ? h("span", { class: "ga-platform__share" }, share) : null)
         );
       })
@@ -413,7 +419,7 @@ function gameBody(d: GameDetail, today: string): HTMLElement {
       "div",
       { class: "ga-sheet__words" },
       h("p", { class: "ga-sheet__big" }, timed ? duration(d.minutes) : `Played on ${days(d.days)}`, ...(d.since ? [" ", h("span", { class: "ga-sheet__since" }, sinceWords(d.since))] : [])),
-      h("p", { class: "ga-sheet__meta" }, [timed ? `On ${days(d.days)}` : "No time recorded", d.platforms.map((p) => p.name).join(" and ")].filter(Boolean).join(" · "))
+      h("p", { class: "ga-sheet__meta" }, timed ? `On ${days(d.days)}` : "No time recorded", " · ", ...named(d.platforms.map((p) => p.name), d.platform_sources, " and "))
     ),
     h(
       "dl",
@@ -429,7 +435,7 @@ function gameBody(d: GameDetail, today: string): HTMLElement {
           "div",
           { class: "ga-sheet__chart" },
           h("h3", { class: "ga-sheet__sub" }, "Platforms"),
-          h("ul", { class: "ga-pills", role: "list" }, ...d.platforms.map((p) => h("li", { class: "ga-pill" }, h("span", {}, p.name), h("span", { class: "ga-pill__n" }, p.minutes ? duration(p.minutes) : days(p.days)))))
+          h("ul", { class: "ga-pills", role: "list" }, ...d.platforms.map((p) => h("li", { class: "ga-pill" }, ...named([p.name], d.platform_sources, ""), h("span", { class: "ga-pill__n" }, p.minutes ? duration(p.minutes) : days(p.days)))))
         )
       : null,
     ask

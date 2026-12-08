@@ -49,9 +49,9 @@ function seeded(key: string): () => number {
 // ---------- The catalogue (all invented) ----------
 
 /** Sources the sample writes that may not be in this copy's catalogue, with the names Days would show. */
-const NAMES: Record<string, string> = { xbox: "Xbox", playstation: "PlayStation", switch: "Nintendo Switch" };
+const NAMES: Record<string, string> = { xbox: "Xbox", playstation: "PlayStation", nintendo_switch: "Nintendo Switch" };
 /** Days ago each source was connected, when later than the rest: it has nothing from before (so its games count "since"). */
-const CONNECTED: Record<string, number> = { switch: 60 };
+const CONNECTED: Record<string, number> = { nintendo_switch: 60 };
 /** The sample's other platforms hold play from the start of its history, whatever the catalogue's sources can do. */
 const fresh = (source: string) => source in CONNECTED;
 const nameOf = (source: string) => NAMES[source] ?? platformName(source);
@@ -78,11 +78,11 @@ const GAMES: Game[] = [
   G("Stackyard", "steam", 10, 40, 95),
   G("Tidebreaker", "xbox", 22, 70, 190, 60),
   G("Ember & Ash", "playstation", 16, 85, 15, 240, 30),
-  G("Paper Kingdoms", "switch", 40, 95, 330),
+  G("Paper Kingdoms", "nintendo_switch", 40, 95, 330),
   G("Night Courier", "xbox", 12, 55, 265, 400, 210),
   G("Orbit Gardens", "steam", 9, 35, 150, 120),
   G("Saltwind", "playstation", 18, 60, 175, 25),
-  G("Kettle Quest", "switch", 14, 30, 50, 90, 0, true),
+  G("Kettle Quest", "nintendo_switch", 14, 30, 50, 90, 0, true),
   G("Ironvale Tactics", "steam", 8, 110, 0, 300, 120),
   G("Lantern Run", "xbox", 6, 25, 60, 730, 380),
 ];

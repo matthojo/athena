@@ -242,3 +242,9 @@ test("a source's history starts when it was connected unless it loads its histor
   assert.equal(startsFresh("lastfm"), false, "Last.fm loads its history");
   assert.equal(startsFresh("not_a_source"), false, "an unknown source says nothing");
 });
+
+test("each platform on the page names an entry source behind it, so the app can draw its mark", () => {
+  const rows = [row("2026-12-08", "Harbour Lights", 60), row("2026-12-08", "Moss Garden", null, "handheld"), row("2026-01-02", "Night Ferry", 30, "console")];
+  assert.deepEqual(buildGames(rows, "month", TODAY, { nameOf }).platform_sources, { Steam: "steam", Handheld: "handheld" }, "only the period's platforms");
+  assert.deepEqual(gameDetail(rows, "Moss Garden", TODAY, nameOf)!.platform_sources, { Handheld: "handheld" });
+});
