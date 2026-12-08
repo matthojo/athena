@@ -12,6 +12,7 @@
  */
 
 import { athenaUrl, escapeLabel, parseAthenaUrl, type LinkKind } from "./links";
+import { REPEAT_LABELS, type ReminderRepeat } from "./reminders";
 
 /** Bad input. The server turns it into a 400 (lib/memory.ts); this file stays free of server code so the app can use it. */
 export class TodoDetailsError extends Error {}
@@ -275,13 +276,14 @@ export function askLinks(raw: readonly string[] | undefined): TodoLink[] {
   }
 }
 
-/** "3 steps", "2 links", "High priority": what a to-do carries besides its title, for what Ask did. */
-export function todoExtras(c: { steps?: { done: boolean }[]; links?: unknown[]; priority?: number; notes?: string }): string[] {
+/** "3 steps", "2 links", "High priority", "Every week": what a to-do carries besides its title, for what Ask did. */
+export function todoExtras(c: { steps?: { done: boolean }[]; links?: unknown[]; priority?: number; notes?: string; repeat?: string }): string[] {
   const out: string[] = [];
   const p = stepProgress(c.steps as TodoStep[] | undefined);
   if (p.total) out.push(p.done ? `${p.done} of ${p.total} steps done` : `${p.total} ${p.total === 1 ? "step" : "steps"}`);
   const n = c.links?.length ?? 0;
   if (n) out.push(`${n} ${n === 1 ? "link" : "links"}`);
   if (c.priority) out.push(`${nameOfPriority(c.priority as TodoPriority).replace(/^./, (x) => x.toUpperCase())} priority`);
+  if (c.repeat && c.repeat !== "none" && c.repeat in REPEAT_LABELS) out.push(REPEAT_LABELS[c.repeat as ReminderRepeat]);
   return out;
 }

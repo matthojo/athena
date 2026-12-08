@@ -71,7 +71,7 @@ export const FLOW_TOOLS: Record<string, ToolPick> = {
   add_to_watch_read: { group: "add", label: "Add to Watch & read", hint: "A book, film, show or podcast", gives: [v("item", "the item", "text")] },
   update_watch_read: { group: "add", label: "Update Watch & read", hint: "Started, finished, or how far", gives: [v("item", "the item", "text")] },
   complete_todo: { group: "add", label: "Tick off a to-do", hint: "Mark it done", gives: [v("todo", "the to-do", "todo")] },
-  change_todo: { group: "add", label: "Change a to-do", hint: "Its words, due day, person, priority or steps", gives: [v("todo", "the to-do", "todo")] },
+  change_todo: { group: "add", label: "Change a to-do", hint: "Its words, due day, repeat, person, priority or steps", gives: [v("todo", "the to-do", "todo")] },
   save_item: { group: "add", label: "Add or change an item", hint: "A place, event, goal or life admin", gives: [v("item", "the item", "text")] },
   set_field: { group: "add", label: "Set one of your fields", hint: "Shoe size, rating and the like", gives: [v("done", "what it set", "text")] },
   save_record: { group: "add", label: "Add to one of your types", hint: "A record in a type you keep", gives: [v("record", "the record", "text")] },

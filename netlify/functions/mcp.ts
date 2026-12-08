@@ -15,6 +15,7 @@ import { NOTE_BLOCKS_SYNTAX } from "#lib/callouts";
 import { folderCounts, folderFromWords, listFolders, notesInFolder } from "#lib/note-folders";
 import { folderPath } from "#lib/note-folder-rules";
 import { cleanLinks, modelLinks, STEPS_RULE_SHORT, TodoDetailsError } from "#lib/todo-details";
+import { TODO_REPEATS, type TodoRepeat } from "#lib/todo-repeat";
 import { noteAdded } from "#lib/note-events";
 // Plugs flows into the owner's own events, so a tagged note or a save starts its flows at once (lib/flow-engine.ts).
 import "#lib/flow-engine";
@@ -572,7 +573,8 @@ function buildServer(): McpServer {
     "Record a commitment (omit id) or update one (pass id; omitted fields are left as they are). Kinds: " +
       "'todo' (something the owner must do), 'i_owe' (the owner promised someone), 'waiting_on' (someone promised the owner), " +
       "'decision' (a decision made, recorded as done; put the rationale in notes). Set status 'done' or 'dropped' to close a loop. " +
-      "A to-do can carry steps (a checklist), links (web pages, or athena://<kind>/<id> for things in Athena) and a priority. " +
+      "A to-do can carry steps (a checklist), links (web pages, or athena://<kind>/<id> for things in Athena), a priority and a repeat. " +
+      "Ticking off a repeating to-do adds the next one, due on the next date in its series. " +
       "steps and links each replace the whole list: to change one step, pass the list back with that step changed, keeping each step's id. " +
       EXTRACTION_RULES,
     {
@@ -596,6 +598,7 @@ function buildServer(): McpServer {
         .optional()
         .describe("Pages and things in Athena it needs, replacing the existing list: https addresses, or athena://person/<id> and the like"),
       priority: z.number().int().min(0).max(3).optional().describe("0 none (default), 1 low, 2 medium, 3 high. Only when the source says how urgent it is"),
+      repeat: z.enum(TODO_REPEATS as [TodoRepeat, ...TodoRepeat[]]).optional().describe("How often it comes back: 'none' (default, or to stop it), 'daily', 'weekdays', 'weekly', 'monthly', 'yearly'. Only when the owner or the source says it recurs"),
       ...provenanceSchema,
     },
     safe(async ({ area, where, links: given, ...args }) => {

@@ -28,6 +28,7 @@ import { markdownToText } from "../lib/markdown-text";
 import { chatSource } from "#lib/capabilities/chat";
 import { addDays, daysBetween, upcomingOccurrences } from "#lib/dates";
 import { cleanLinks, cleanPriority, cleanSteps } from "#lib/todo-details";
+import { cleanRepeat, isRepeating, nextDueOn, repeatAnchor } from "#lib/todo-repeat";
 import { caughtBy, sameKey } from "#lib/suggestion-similar";
 import { sampleOrderFor, sampleSaveFoundPurchase } from "./trips";
 
@@ -190,6 +191,7 @@ export async function saveCommitment(input: Partial<Commitment>, id?: string): P
       steps: [],
       links: [],
       priority: 0,
+      repeat: "none",
       archived_at: null,
       created_at: nowIso(),
       updated_at: nowIso(),
@@ -199,17 +201,54 @@ export async function saveCommitment(input: Partial<Commitment>, id?: string): P
     if (input.steps !== undefined) next.steps = cleanSteps(input.steps);
     if (input.links !== undefined) next.links = cleanLinks(input.links);
     if (input.priority !== undefined) next.priority = cleanPriority(input.priority) ?? 0;
+    if (input.repeat !== undefined) next.repeat = next.kind === "decision" ? "none" : (cleanRepeat(input.repeat) ?? "none");
+    if (input.repeat !== undefined || input.due_on !== undefined) next.repeat_day = null;
     if (input.status && input.status !== base.status) next.done_at = input.status === "done" ? nowIso() : null;
     if ("person_id" in input) next.person = await personRef(input.person_id);
     // Like the server: the owner picking a context makes it theirs.
     if ("area_id" in input || "where_id" in input) next.context_by_athena = false;
     await sampleWrite("commitment", next);
+    if (existing && input.status === "done") await sampleNextRepeat(next);
+    else if (existing && input.status === "open") await sampleTakeBackRepeat(next.id);
     emit("commitment");
     return next;
   }
   const saved = await online(() => api.saveMemory<Commitment>("commitment", input as Record<string, unknown>, id));
   emit("commitment");
   return saved;
+}
+
+/** Sample mode's copy of the server's rule (lib/memory.ts addNextRepeat): a repeating to-do ticked off adds the next one, once. */
+async function sampleNextRepeat(c: Commitment): Promise<void> {
+  if (c.kind === "decision" || !isRepeating(c.repeat)) return;
+  const all = await sampleAll<Commitment>("commitment");
+  if (all.some((x) => x.repeat_of === c.id)) return;
+  const anchor = repeatAnchor(c.due_on, c.repeat_day);
+  const at = nowIso();
+  const next: Commitment = {
+    ...c,
+    id: crypto.randomUUID(),
+    status: "open",
+    due_on: nextDueOn({ due: c.due_on, repeat: c.repeat, today: localToday(), anchorDay: anchor }),
+    steps: (c.steps ?? []).map((s) => ({ ...s, done: false })),
+    repeat_day: anchor,
+    repeat_of: c.id,
+    source_ref: null,
+    done_at: null,
+    archived_at: null,
+    created_at: at,
+    updated_at: at,
+  };
+  await sampleWrite("commitment", next);
+}
+
+/** Reopening takes the next one back while it's unchanged. */
+async function sampleTakeBackRepeat(id: string): Promise<void> {
+  const next = (await sampleAll<Commitment>("commitment")).find((x) => x.repeat_of === id && x.status === "open" && !x.archived_at && x.updated_at === x.created_at);
+  if (!next) return;
+  const deleted = await deletedSet();
+  deleted.add(`commitment:${next.id}`);
+  await setMeta("sampleMemoryDeleted", JSON.stringify([...deleted]));
 }
 
 export const setCommitmentStatus = (c: Commitment, status: CommitmentStatus) => saveCommitment({ status }, c.id);

@@ -1,6 +1,7 @@
 /**
  * A to-do's properties as a row of pills under its title: when it's due,
- * who it's with, its priority, its area and where it gets done. Each pill
+ * how often it repeats, who it's with, its priority, its area and where it
+ * gets done. Each pill
  * says its value (or, in grey with a dashed outline, what it's for) and
  * opens a small popover to change it: a month calendar with quick picks for
  * the date, the people picker, and short menus for the rest. Only the
@@ -20,6 +21,7 @@ import { dueLabel } from "./loop-row";
 import { addDays, daysBetween } from "#lib/dates";
 import { localToday } from "../lib/time";
 import { PRIORITY_LABEL, type TodoPriority } from "#lib/todo-details";
+import { nextDueOn, TODO_REPEAT_LABEL, TODO_REPEAT_SHORT, TODO_REPEATS, type TodoRepeat } from "#lib/todo-repeat";
 import type { PersonRef } from "../types";
 import { dateFormat } from "#lib/region";
 
@@ -240,6 +242,53 @@ export function duePill(opts: { value: () => string | null; onChange: (d: string
           return h("div", { class: "todo-pop__due" }, rows, h("div", { class: "menu__sep" }), cal);
         },
         { label: "Due date", className: "todo-pop--due", width: 288 }
+      );
+    },
+  });
+}
+
+// ---------- repeat ----------
+
+/** "Then Fri 18 Dec": the date after this one's due date in the series, for the menu's hint. None without a due date. */
+function repeatHint(r: Exclude<TodoRepeat, "none">, due: string | null): string | undefined {
+  return due ? `Then ${DAY_MONTH().format(utc(nextDueOn({ due, repeat: r, today: due })))}` : undefined;
+}
+
+export function repeatPill(opts: { value: () => TodoRepeat; due: () => string | null; onChange: (r: TodoRepeat) => void }): PropPill {
+  return pill({
+    name: "repeat",
+    paint(btn) {
+      const r = opts.value();
+      if (r === "none") return fill(btn, icons.repeat(), TODO_REPEAT_SHORT.none, false, "Repeat: doesn't repeat. Set one");
+      fill(btn, icons.repeat(), TODO_REPEAT_SHORT[r], true, `Repeats ${TODO_REPEAT_LABEL[r].toLowerCase()}. Change`);
+    },
+    open(btn) {
+      openPopover(
+        btn,
+        (close) => {
+          const now = opts.value();
+          const due = opts.due();
+          const pick = (r: TodoRepeat) => {
+            close();
+            if (r !== now) opts.onChange(r);
+          };
+          const rows = h(
+            "div",
+            { class: "todo-pop__rows", role: "menu" },
+            ...TODO_REPEATS.filter((r): r is Exclude<TodoRepeat, "none"> => r !== "none").map((r) => {
+              const row = popRow({ mark: icons.repeat(), label: TODO_REPEAT_LABEL[r], hint: repeatHint(r, due), on: r === now, run: () => pick(r) });
+              if (r === now) row.dataset.autofocus = "";
+              return row;
+            }),
+            now !== "none" ? h("div", { class: "menu__sep" }) : null,
+            now !== "none" ? popRow({ mark: icons.close(), label: "Stop repeating", run: () => pick("none") }) : null,
+            h("p", { class: "todo-pop__empty" }, due ? "Tick it off and the next one is added, due on the next date." : "Tick it off and the next one is added, counting from that day.")
+          );
+          if (!rows.querySelector("[data-autofocus]")) rows.querySelector(".todo-pop__row")?.setAttribute("data-autofocus", "");
+          arrowRows(rows);
+          return rows;
+        },
+        { label: "Repeat", width: 288 }
       );
     },
   });

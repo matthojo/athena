@@ -5154,6 +5154,11 @@ dialog.confirm::backdrop {
   font-variant-numeric: tabular-nums;
 }
 
+.loop__repeat {
+  display: inline-flex;
+  color: var(--ink-3);
+}
+
 .loop__due[data-tone="late"] {
   color: var(--warn);
   font-weight: var(--weight-medium);

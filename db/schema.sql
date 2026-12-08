@@ -999,6 +999,13 @@ ALTER TABLE commitments
   ADD COLUMN links JSONB,
   ADD COLUMN priority SMALLINT NOT NULL DEFAULT 0 CONSTRAINT commitments_priority_check CHECK (priority BETWEEN 0 AND 3);
 
+-- A repeating to-do (migration 0110; lib/todo-repeat.ts): how often, the day of the month it keeps, and the one it follows on from.
+ALTER TABLE commitments
+  ADD COLUMN repeat TEXT NOT NULL DEFAULT 'none' CONSTRAINT commitments_repeat_check CHECK (repeat IN ('none', 'daily', 'weekdays', 'weekly', 'monthly', 'yearly')),
+  ADD COLUMN repeat_day SMALLINT CONSTRAINT commitments_repeat_day_check CHECK (repeat_day IS NULL OR repeat_day BETWEEN 1 AND 31),
+  ADD COLUMN repeat_of UUID REFERENCES commitments(id) ON DELETE SET NULL;
+CREATE UNIQUE INDEX commitments_repeat_of_idx ON commitments (repeat_of) WHERE repeat_of IS NOT NULL;
+
 -- The owner's last context correction per sender ('person:<uuid>') or source ('source:<source>').
 CREATE TABLE todo_context_hints (
   key TEXT PRIMARY KEY CHECK (key ~ '^(person|source):.{1,200}$'),

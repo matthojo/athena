@@ -51,9 +51,10 @@ import {
   type Person,
   type PersonInput,
 } from "./db";
-import { addFact, findPeople, listCommitments, listFacts, listInteractions, logInteraction, upsertCommitment } from "./memory";
+import { addFact, findPeople, listCommitments, listFacts, listInteractions, logInteraction, nextInSeries, upsertCommitment } from "./memory";
 import { listContexts } from "./todo-contexts";
 import { askLinks, modelLinks, nameOfPriority, PRIORITY_NAMES, priorityOfName, STEPS_RULE, todoExtras } from "./todo-details";
+import { TODO_REPEATS, type TodoRepeat } from "./todo-repeat";
 import { contextByName, contextsOf, filterByContext } from "./todo-context";
 import { getReadingItem, listReading, upsertReadingItem, type ReadingItem } from "./memory";
 import { KIND_WORDS, PROGRESS_UNITS, progressWords, READING_KINDS, READING_STATUSES, WATCH_READ, type ProgressUnit } from "./watch-read";
@@ -768,7 +769,7 @@ export const TOOLS: Anthropic.Tool[] = [
     name: "add_todo",
     description:
       "Add a to-do. kind: todo (the owner will do it), i_owe (the owner will do it for someone: give person_id), waiting_on (someone will do it for the owner: give person_id). " +
-      "It can carry a description (notes), steps, links and a priority. Several separate things to do are several add_todo calls, not one to-do with steps. " +
+      "It can carry a description (notes), steps, links, a priority and a repeat. Several separate things to do are several add_todo calls, not one to-do with steps. " +
       `steps: ${STEPS_RULE} When the owner asks for steps or gives a checklist for one task, use them.`,
     input_schema: {
       type: "object",
@@ -786,6 +787,7 @@ export const TOOLS: Anthropic.Tool[] = [
         steps: { type: "array", items: { type: "string" }, description: "Usually leave this out. The parts of this one to-do, in order, each starting with a verb." },
         links: { type: "array", items: { type: "string" }, description: "Pages it needs (https addresses) or things in Athena (athena://person/<id>, athena://note/<id>…), only ones you were given or found." },
         priority: { type: "string", enum: [...PRIORITY_NAMES], description: "Only when the owner says how urgent it is, or the source does." },
+        repeat: { type: "string", enum: [...TODO_REPEATS], description: "Only when the owner says it comes back (\"every week\", \"each month\"). Ticking it off adds the next one." },
       },
       required: ["title", "kind"],
     },
@@ -1116,6 +1118,7 @@ const inputs = {
       steps: z.array(z.string().max(300)).max(50).optional(),
       links: z.array(z.string().max(2000)).max(20).optional(),
       priority: z.enum(PRIORITY_NAMES).optional(),
+      repeat: z.enum(TODO_REPEATS as [TodoRepeat, ...TodoRepeat[]]).optional(),
     })
     .refine((t) => t.kind === "todo" || !!t.person_id, "i_owe and waiting_on need the person_id"),
   complete_todo: z.object({ id: UUID }),
@@ -1674,6 +1677,7 @@ export class Session {
               ...(nameOf(c.where_id) ? { where: nameOf(c.where_id) } : {}),
               ...(c.status !== "open" ? { status: c.status } : {}),
               ...(c.priority ? { priority: nameOfPriority(c.priority) } : {}),
+              ...(c.repeat !== "none" ? { repeat: c.repeat } : {}),
               // Ids so change_todo can tick, untick or remove one step.
               ...(c.steps.length ? { steps: c.steps.map((st) => ({ id: st.id, text: st.text, done: st.done })) } : {}),
               ...(c.links.length ? { links: c.links.map((l) => ({ title: l.title, url: l.url })) } : {}),
@@ -1699,6 +1703,7 @@ export class Session {
           ...(input.steps?.length ? { steps: input.steps } : {}),
           ...(links.length ? { links } : {}),
           ...(input.priority && input.priority !== "none" ? { priority: priorityOfName(input.priority) } : {}),
+          ...(input.repeat && input.repeat !== "none" ? { repeat: input.repeat } : {}),
         });
         const who = input.kind === "waiting_on" && person ? `Waiting on ${person.name}` : input.kind === "i_owe" && person ? `For ${person.name}` : "To do";
         const extras = todoExtras(c);
@@ -1758,12 +1763,14 @@ export class Session {
       case "complete_todo": {
         const { id } = inputs.complete_todo.parse(raw);
         const c = await upsertCommitment({ id, status: "done" });
+        // A repeating one says when the next is due.
+        const next = c.repeat !== "none" ? await nextInSeries(c.id) : null;
         return this.record({
           kind: "commitment",
           id: c.id,
           action: "completed",
           title: c.title,
-          detail: "Ticked off",
+          detail: next?.due_on ? `Ticked off · next one due ${dayLabel(next.due_on, zonedToday(this.now, this.tz))}` : "Ticked off",
           open: { kind: "commitment", id: c.id },
           undo: { op: "reopen_todo", id: c.id },
         });

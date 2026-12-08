@@ -82,6 +82,8 @@ export const icons = {
     svg(base(`<path d="M3.5 12.5h5l1.6 2.6h3.8l1.6-2.6h5"/><path d="M5.2 6.3 3.5 12.5V18a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-5.5l-1.7-6.2A2 2 0 0 0 16.9 5H7.1a2 2 0 0 0-1.9 1.3z"/>`)),
   cloud: () => svg(base(`<path d="M7.5 18.5a4 4 0 0 1-.6-7.95A5.5 5.5 0 0 1 17.4 9.1a4.2 4.2 0 0 1-.4 9.4z"/>`)),
   refresh: () => svg(base(`<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4.2h-4.2"/>`)),
+  /** A to-do that repeats: round and back again. Not To do's own turning arrows (loop). */
+  repeat: () => svg(base(`<path d="M16.5 3.5 19.5 6.5l-3 3"/><path d="M4.5 11.5v-1a4 4 0 0 1 4-4h11"/><path d="M7.5 20.5l-3-3 3-3"/><path d="M19.5 12.5v1a4 4 0 0 1-4 4h-11"/>`)),
   logout: () => svg(base(`<path d="M14 4.5h3.5a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H14"/><path d="M10.5 8 6.5 12l4 4M6.5 12H15"/>`)),
   flame: () => svg(base(`<path d="M12 3.5c.6 3-3 5-3 8.5a3 3 0 0 0 6 0c0-1-.4-1.9-1-2.6 2.6 1.1 4 3.3 4 5.6a6 6 0 0 1-12 0c0-4.6 4.2-7.2 6-11.5z"/>`)),
   plug: () => svg(base(`<path d="M9 3.5v4M15 3.5v4M6.5 7.5h11V11a5.5 5.5 0 0 1-11 0zM12 16.5v4"/>`)),

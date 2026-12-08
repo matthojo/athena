@@ -74,7 +74,7 @@ export function sampleCommitments(): Commitment[] {
       area_id: ctx("area", "home"),
       where_id: ctx("where", "phone"),
     }, 6),
-    c(4, { title: "Pick up prescription", kind: "todo", due_on: today, area_id: ctx("area", "health"), where_id: ctx("where", "errands") }, 1),
+    c(4, { title: "Pick up prescription", kind: "todo", due_on: today, repeat: "monthly", area_id: ctx("area", "health"), where_id: ctx("where", "errands") }, 1),
     c(5, {
       title: "Draft the Q3 planning doc",
       kind: "todo",
