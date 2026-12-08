@@ -39,7 +39,7 @@ export default defineSource({
   hosts: ["accounts.nintendo.com", "app.lp1.znma.srv.nintendo.net"],
   lifeLog: {
     step: {
-      order: 101,
+      order: 103,
       text: "Games (Nintendo Switch): played_games with date lists each game played that day with its minutes, summed across consoles. One played entry per game: subtitle = \"<console> · <minutes as 1h 5m>\", minutes = minutes; never put the time in the note. game_minutes_day is the day's minutes. no_console: true means no console is linked to Parental Controls, not that nothing was played: say so once in the run summary and write no metric.",
     },
     rule: "Games (Nintendo Switch)",

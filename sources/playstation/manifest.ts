@@ -21,7 +21,7 @@ export default defineSource({
   recipes: ["life-log", "plays-watches", "custom"],
   lifeLog: {
     step: {
-      order: 101,
+      order: 102,
       text: 'Games (PlayStation): played_games with date lists the PS4 and PS5 games played that day, with platform and hours_total. One played entry per game: subtitle = "<platform> · <hours_total> hours in total", and no note. Minutes for the day are today\'s hours_total minus the figure in the previous day\'s entry for that game (athena_day_read gives it); a game first played that day counts all of it. With no earlier figure, leave minutes and game_minutes_day out.',
     },
     rule: "Games (PlayStation)",
