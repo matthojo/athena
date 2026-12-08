@@ -35,9 +35,11 @@ test("a question naming one game is answered from that game, and cites it as its
   assert.ok(a.text.startsWith(`You've played Lumen Drift for ${duration(d.minutes)} on ${d.days} days [1].`), `no "since": its platform holds everything since the history starts. ${a.text}`);
   assert.match(a.text, /You played it most in \w+ \d{4}, for /);
   assert.equal(a.sources[1]?.kind, "day", "the longest day is cited as that Day");
-  // A game with no time recorded counts by days; its platform was connected later, so it's "since" then.
-  const u = await sampleGamesAnswer("How much have I played paper kingdoms?");
-  assert.match(u.text, /^You've played Paper Kingdoms on \d+ days since October 2026 \[1\]\. Its platform doesn't record time, so it counts by days\./);
+  // Its platform was connected later, so its time is "since" then; a game with no time recorded counts by days.
+  const s = await sampleGamesAnswer("How much have I played paper kingdoms?");
+  assert.match(s.text, /^You've played Paper Kingdoms for .+ on \d+ days since October 2026 \[1\]\./);
+  const u = await sampleGamesAnswer("How much have I played Kettle Quest?");
+  assert.match(u.text, /^You've played Kettle Quest on \d+ days? since October 2026 \[1\]\. It has no time recorded, so it counts by days\./);
   setSampleGamesToday(null);
 });
 

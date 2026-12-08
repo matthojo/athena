@@ -44,7 +44,7 @@ async function oneGameAnswer(title: string): Promise<AnswerReply | null> {
   const since = d.since ? ` ${sinceWords(d.since)}` : "";
   const daysWord = `${d.days} ${d.days === 1 ? "day" : "days"}`;
   const timed = d.timed && d.minutes > 0;
-  const parts = [timed ? `You've played ${d.title} for ${duration(d.minutes)} on ${daysWord}${since} [1].` : `You've played ${d.title} on ${daysWord}${since} [1]. Its platform doesn't record time, so it counts by days.`];
+  const parts = [timed ? `You've played ${d.title} for ${duration(d.minutes)} on ${daysWord}${since} [1].` : `You've played ${d.title} on ${daysWord}${since} [1]. It has no time recorded, so it counts by days.`];
   // Its biggest stretch, by time (by days when there's no time).
   const size = (p: (typeof d.points)[number]) => (timed ? p.minutes : p.days);
   const most = d.points.reduce<(typeof d.points)[number] | null>((b, p) => (size(p) > (b ? size(b) : 0) ? p : b), null);

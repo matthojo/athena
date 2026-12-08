@@ -2,9 +2,9 @@
  * Sample Games: two years of made-up play across a dozen invented games on
  * four platforms, the same every time for a given date (seeded per day).
  * A couple of long-running favourites, games that arrive, get played hard
- * and fade, longer sessions at weekends, quiet weeks, and one platform that
- * gives no times (its games count as played, not as zero) and was connected
- * two months ago (its games count "since"). Rows go through
+ * and fade, longer sessions at weekends, quiet weeks, a game that gives no
+ * times (it counts as played, not as zero), and one platform connected two
+ * months ago (its games count "since"). Rows go through
  * the same rules as the server's (lib/games.ts). Covers are drawn by
  * sample-days.
  */
@@ -78,11 +78,11 @@ const GAMES: Game[] = [
   G("Stackyard", "steam", 10, 40, 95),
   G("Tidebreaker", "xbox", 22, 70, 190, 60),
   G("Ember & Ash", "playstation", 16, 85, 15, 240, 30),
-  G("Paper Kingdoms", "switch", 10, 45, 330, 730, 0, true),
+  G("Paper Kingdoms", "switch", 40, 95, 330),
   G("Night Courier", "xbox", 12, 55, 265, 400, 210),
   G("Orbit Gardens", "steam", 9, 35, 150, 120),
   G("Saltwind", "playstation", 18, 60, 175, 25),
-  G("Kettle Quest", "switch", 7, 30, 50, 90, 0, true),
+  G("Kettle Quest", "switch", 14, 30, 50, 90, 0, true),
   G("Ironvale Tactics", "steam", 8, 110, 0, 300, 120),
   G("Lantern Run", "xbox", 6, 25, 60, 730, 380),
 ];

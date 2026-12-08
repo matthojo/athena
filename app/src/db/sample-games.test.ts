@@ -14,7 +14,8 @@ test("every period has play, on several platforms, and a game with no time count
   const year = await sampleGames("year");
   assert.ok(year.platforms.length >= 4, "four platforms");
   assert.ok(year.platforms.some((x) => x.name === "Steam"), "a catalogue source's own name");
-  assert.ok(year.top_games.some((x) => !x.timed && x.days > 0), "a game with no time, counted by days");
+  const month = await sampleGames("month");
+  assert.ok(month.top_games.some((x) => !x.timed && x.days > 0), "a game with no time, counted by days");
   const top = await sampleGame(year.top_games[0].title);
   assert.ok(top && top.minutes > 0 && top.points.length > 1);
   // Two years of play: the switch offers the earlier year, and it's a whole year by month.
@@ -31,6 +32,7 @@ test("every period has play, on several platforms, and a game with no time count
   assert.match(since[0].since!, /^2026-10-/);
   assert.equal(all.since, undefined);
   assert.equal((await sampleGame("Paper Kingdoms"))?.since, since[0].since);
+  assert.ok(all.top_games.some((g) => g.title === "Paper Kingdoms" && g.since), "a \"since\" game in the All time top ten");
   assert.equal((await sampleGame("Lumen Drift"))?.since, undefined);
   setSampleGamesToday(null);
 });

@@ -459,7 +459,8 @@ let openOnPage: ((title: string) => void) | null = null;
 
 /**
  * The Games page with this game's sheet open on it (an Ask source, components/ask-answer.ts through lib/open-item.ts).
- * The sheet covers everything held, so the page behind it goes to All time.
+ * The sheet covers everything held, so the page behind it shows All time for this visit; the saved period stays the
+ * owner's own.
  */
 export function showGame(title: string): void {
   if (openOnPage && location.hash === "#/games") {
@@ -467,7 +468,6 @@ export function showGame(title: string): void {
     return;
   }
   pendingGame = title;
-  keep("all");
   location.hash = "#/games";
 }
 
@@ -495,7 +495,8 @@ function skeleton(): HTMLElement {
 
 export function renderGames(ctx: { go: (view: ViewId) => void }): { el: HTMLElement; destroy: () => void } {
   let dead = false;
-  let period = read() ?? DEFAULT_PERIOD;
+  // Opened for a game from Ask: All time behind its sheet, without changing the saved period.
+  let period = pendingGame ? "all" : (read() ?? DEFAULT_PERIOD);
   let seq = 0;
   const switcher = h("div", { class: "segmented segmented--sub ga-periods", role: "radiogroup", "aria-label": "Period" });
   const body = h("div", { class: "ga-page", "aria-busy": "true" }, skeleton());
@@ -531,7 +532,7 @@ export function renderGames(ctx: { go: (view: ViewId) => void }): { el: HTMLElem
     }
     const open = (title: string) => openGameSheet(title, g.today);
     openOnPage = (title) => {
-      choose("all");
+      choose("all", false, false);
       open(title);
     };
     if (pendingGame) {
@@ -559,7 +560,7 @@ export function renderGames(ctx: { go: (view: ViewId) => void }): { el: HTMLElem
         // A kept year with no play now falls back to this month on the server; keep what it answered.
         if (g.period.id !== period) {
           period = g.period.id;
-          keep(period);
+          if (period !== "all") keep(period);
         }
         paint(g, animate);
         if (focus) switcher.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
@@ -571,10 +572,10 @@ export function renderGames(ctx: { go: (view: ViewId) => void }): { el: HTMLElem
       }
     );
   };
-  const choose = (id: string, focus = false) => {
+  const choose = (id: string, focus = false, save = true) => {
     if (id === period) return;
     period = id;
-    keep(id);
+    if (save) keep(id);
     load(true, focus);
   };
   load();
