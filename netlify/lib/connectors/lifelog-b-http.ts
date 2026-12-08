@@ -64,14 +64,16 @@ export class LifeApiError extends Error {
 }
 
 /** What a failure means for the account, for one service's adapter. */
-export function lifeFailure(service: LifeService, error: unknown): { status: "needs_auth" | "error"; detail: string; forOwner?: boolean } | null {
+export function lifeFailure(service: LifeService, error: unknown): { status: "needs_auth" | "error"; detail: string } | null {
   if (!(error instanceof LifeApiError) || error.service !== service) return null;
   return {
     status: error.owner ? "needs_auth" : "error",
     detail: error.message,
-    ...(error.owner && !error.stock ? { forOwner: true } : {}),
   };
 }
+
+/** The source's own sentence on what the owner has to do: the account's page shows it as written. */
+export const lifeOwnerWords = (error: unknown): boolean => error instanceof LifeApiError && error.owner && !error.stock;
 
 export const lifeAccountProblem = (service: LifeService, error: unknown): boolean => error instanceof LifeApiError && error.service === service && error.owner;
 

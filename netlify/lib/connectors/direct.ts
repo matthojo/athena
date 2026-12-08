@@ -116,11 +116,8 @@ export interface DirectAdapter {
   recent?: RecentSync;
   /** A failure the owner has to fix (sign in again, allow a permission…), rather than one request going wrong. */
   accountProblem(error: unknown): boolean;
-  /**
-   * What a failure means for the account, in the existing statuses; null when it isn't this adapter's. `forOwner`:
-   * `detail` is the source's own sentence on what the owner has to do, shown as written on the account's page.
-   */
-  failure(error: unknown): { status: "needs_auth" | "error"; detail: string; forOwner?: boolean } | null;
+  /** What a failure means for the account, in the existing statuses; null when it isn't this adapter's. */
+  failure(error: unknown): { status: "needs_auth" | "error"; detail: string } | null;
 }
 
 /** Every adapter, as sources/ names them (sources/server.ts). One adapter may serve several sources. */
@@ -132,7 +129,7 @@ export function directFor(connector: Pick<Connector, "provider" | "auth_type" | 
 }
 
 /** The first adapter that recognises a failure, and what it means for the account. */
-export function directFailure(error: unknown): ReturnType<DirectAdapter["failure"]> {
+export function directFailure(error: unknown): { status: "needs_auth" | "error"; detail: string } | null {
   for (const a of DIRECT_ADAPTERS) {
     const f = a.failure(error);
     if (f) return f;

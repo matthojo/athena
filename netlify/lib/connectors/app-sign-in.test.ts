@@ -8,7 +8,7 @@ import { defineSource, type SourceManifest } from "#lib/sources/types";
 import type { ConnectorSecrets } from "#lib/connectors";
 import { AthenaInputError } from "#lib/db";
 import { APP_SIGN_IN_TOKEN, AppSignInSession, signInWithPaste } from "./app-sign-in";
-import { LifeApiError, lifeFailure, lifeRetryWaits, lifeTokenStore, type GetOptions } from "./lifelog-b-http";
+import { LifeApiError, lifeFailure, lifeOwnerWords, lifeRetryWaits, lifeTokenStore, type GetOptions } from "./lifelog-b-http";
 
 const DAY = 86_400_000;
 const T0 = Date.now();
@@ -164,13 +164,17 @@ test("when the service says why in its own words, the account's page shows them 
   const said = "This account has no Example Arcade profile yet. Make one on example.com, then sign in again.";
   const s = new AppSignInSession("steam", "Example Arcade", { ...flow, refresh: async () => { throw new SignInAgain(said); } }, { id: "acc-1" }, secrets);
   await assert.rejects(s.renew(), (e: unknown) => {
-    assert.deepEqual(lifeFailure("steam", e), { status: "needs_auth", detail: said, forOwner: true });
+    assert.deepEqual(lifeFailure("steam", e), { status: "needs_auth", detail: said });
+    assert.ok(lifeOwnerWords(e));
     return true;
   });
 });
 
-test("an error the owner needn't act on is never shown as their step", () => {
-  assert.deepEqual(lifeFailure("steam", new LifeApiError("steam", 503, "Example Arcade isn't answering")), { status: "error", detail: "Example Arcade isn't answering" });
+test("Athena's stock line, and an error the owner needn't act on, are never shown as the source's own words", async () => {
+  assert.equal(lifeOwnerWords(new LifeApiError("steam", 503, "Example Arcade isn't answering")), false);
+  const { s } = await session();
+  service.live.clear();
+  await assert.rejects(s.renew(), (e: unknown) => !lifeOwnerWords(e));
 });
 
 test("no sign-in stored reads as Sign in again", async () => {

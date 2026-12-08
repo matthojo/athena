@@ -112,7 +112,7 @@ test("ListenBrainz paging: a full page gives a cursor, which becomes the next ca
 test("ListenBrainz: an unknown username is the owner's to fix", async () => {
   F.stub(F.at("api.listenbrainz.org", "/1/user/nosuchuser/listen-count", F.LISTENBRAINZ_NO_USER, 404));
   const error = await openListenbrainz({ url: "nosuchuser" }, TZ).catch((e) => e);
-  assert.deepEqual(directFailure(error), { status: "needs_auth", detail: "ListenBrainz can't find that username. Check the spelling.", forOwner: true });
+  assert.deepEqual(directFailure(error), { status: "needs_auth", detail: "ListenBrainz can't find that username. Check the spelling." });
 });
 
 test("ListenBrainz backfill: listens folded per album per day, a day split over pages held back until it's whole", async () => {

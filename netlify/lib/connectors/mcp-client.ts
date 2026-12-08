@@ -83,6 +83,7 @@ import type { DocumentsWriteRules } from "#lib/capabilities/documents.server";
 const mcpFetch = (input: string | URL, init?: RequestInit): Promise<Response> =>
   process.env.NETLIFY_DEV === "true" ? fetch(input, init) : publicFetch(input, init);
 import { directAccountProblem, directFailure, directFor, type DirectAccount, type DirectAdapter } from "./direct";
+import { lifeOwnerWords } from "./lifelog-b-http";
 import { pkcePair } from "./tool-kit";
 import { guardMail, mailGuard } from "./mail-guard";
 import { SOURCE_SERVERS } from "#sources/server";
@@ -477,7 +478,7 @@ async function beginDirectSignIn(connector: Connector, secrets: ConnectorSecrets
     const begun = await direct.beginSignIn({ client, redirectUri: secrets.redirectUrl, state }).catch(async (error) => {
       const f = direct.failure(error);
       const detail = f?.detail ?? "Couldn't start sign-in";
-      await setConnectorStatus(connector.id, "needs_auth", detail, f?.forOwner);
+      await setConnectorStatus(connector.id, "needs_auth", detail, !!f && lifeOwnerWords(error));
       throw new AthenaInputError(detail);
     });
     secrets.codeVerifier = begun.verifier;
@@ -504,7 +505,7 @@ export async function finishSignIn(state: string, code: string): Promise<string>
     } catch (error) {
       // The source's own words on what the owner has to do (a child account, no profile yet): kept as written.
       const own = direct.failure(error);
-      if (own?.forOwner) {
+      if (own && lifeOwnerWords(error)) {
         await setConnectorStatus(id, "needs_auth", own.detail, true);
         throw new AthenaInputError(own.detail);
       }
@@ -644,7 +645,7 @@ export async function classifyFailure(connector: Connector, error: unknown): Pro
   // The providers' own APIs (direct.ts: Google, Microsoft) say exactly what's wrong.
   const known = directFailure(error);
   if (known) {
-    await setConnectorStatus(connector.id, known.status, known.detail, known.forOwner);
+    await setConnectorStatus(connector.id, known.status, known.detail, known.status === "needs_auth" && lifeOwnerWords(error));
     return known.status === "needs_auth" ? new ConnectorNeedsSignIn(connector.name) : new Error(`${connector.name}: ${known.detail}`);
   }
   const message = describe(error);

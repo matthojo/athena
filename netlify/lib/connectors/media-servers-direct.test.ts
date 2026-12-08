@@ -152,14 +152,14 @@ test("Plex: the relay when the direct address doesn't answer; a server that can'
 
   reachable = new Set();
   const err = await openPlex(plex, plexSecrets, "UTC").catch((e) => e);
-  assert.deepEqual(directFailure(err), { status: "needs_auth", detail: PLEX_UNREACHABLE, forOwner: true });
+  assert.deepEqual(directFailure(err), { status: "needs_auth", detail: PLEX_UNREACHABLE });
 });
 
 test("Plex: a refused token is needs_auth, before any server is tried", async () => {
   routes = [PLEX_DIR, PLEX_SERVER];
   const err = await openPlex(plex, { token: "wrongtoken1234567890" }, "UTC").catch((e) => e);
   assert.equal(plexAdapter.accountProblem(err), true);
-  assert.deepEqual(directFailure(err), { status: "needs_auth", detail: "Plex didn't accept that key. Copy the View XML address again and paste it.", forOwner: true });
+  assert.deepEqual(directFailure(err), { status: "needs_auth", detail: "Plex didn't accept that key. Copy the View XML address again and paste it." });
   assert.ok(!calls.some((c) => c.url.host.endsWith(".plex.direct:32400")));
   const none = await openPlex(plex, {}, "UTC").catch((e) => e);
   assert.equal(directFailure(none)!.detail, "Paste your Plex key under Edit.");
@@ -213,7 +213,7 @@ test("Jellyfin: a refused key is needs_auth; a 10.8 server is read through /User
   routes = [JF];
   const err = await openJellyfin(jellyfin(), { token: "ffffffffffffffffffffffffffffffff" }, "UTC").catch((e) => e);
   assert.equal(jellyfinAdapter.accountProblem(err), true);
-  assert.deepEqual(directFailure(err), { status: "needs_auth", detail: "Jellyfin didn't accept that key. Make a new one in Dashboard, then API Keys.", forOwner: true });
+  assert.deepEqual(directFailure(err), { status: "needs_auth", detail: "Jellyfin didn't accept that key. Make a new one in Dashboard, then API Keys." });
 
   routes = [
     (url, init) => (url.pathname === "/Items" ? { status: 404, body: null } : url.pathname === "/Users/u-jordan/Items" ? { body: M.jellyfinItemsReply(url) } : JF(url, init)),

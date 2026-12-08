@@ -145,7 +145,7 @@ test("results from the owner's side: draws, losses, black, the computer, aborted
 test("Lichess: an unknown username needs the owner; a 429 is a passing error, not a sign-in problem", async () => {
   routes = [at("lichess.org", "/api/user/quietknight", { error: "Not found" }, 404)];
   const err = await openLichess(lichess(), "UTC").catch((e) => e);
-  assert.deepEqual(directFailure(err), { status: "needs_auth", detail: "Lichess can't find that username. Check the spelling.", forOwner: true });
+  assert.deepEqual(directFailure(err), { status: "needs_auth", detail: "Lichess can't find that username. Check the spelling." });
   routes = [at("lichess.org", "/api/user/quietknight", LICHESS_USER), (u) => (u.pathname.startsWith("/api/games/") ? { status: 429, raw: "" } : undefined)];
   const acct = await openLichess(lichess(), "UTC");
   const r = await acct.call("list_games", {});
@@ -197,7 +197,7 @@ test("Chess.com: an unknown username needs the owner", async () => {
   routes = [at("api.chess.com", "/pub/player/pawnstorm", { code: 0, message: 'User "pawnstorm" not found.' }, 404)];
   const err = await openChesscom(chesscom(), "UTC").catch((e) => e);
   assert.equal(chesscomAdapter.accountProblem(err), true);
-  assert.deepEqual(directFailure(err), { status: "needs_auth", detail: "Chess.com can't find that username. Check the spelling.", forOwner: true });
+  assert.deepEqual(directFailure(err), { status: "needs_auth", detail: "Chess.com can't find that username. Check the spelling." });
 });
 
 test("a Life log run reads both: allowed tools listed and called through mcp-client", async () => {
