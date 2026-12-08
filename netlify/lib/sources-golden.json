@@ -1625,6 +1625,33 @@
    "help": "Sign in with the Microsoft account your gamertag is on. Athena reads which games you played and for how long, on console, PC and cloud, and never your achievements, friends or messages. One Microsoft app covers Outlook and Xbox. Microsoft offers no official way to read play time, so Athena reads what the Xbox app reads. If Microsoft changes that, this could stop working."
   },
   {
+   "id": "retroachievements",
+   "label": "RetroAchievements",
+   "tagline": "Retro games you played, and for how long",
+   "icon": "game",
+   "category": "entertainment",
+   "url": "",
+   "urlHint": "Your username",
+   "address": {
+    "section": "Your RetroAchievements",
+    "label": "Username",
+    "missing": "Add your RetroAchievements username.",
+    "text": true
+   },
+   "auth": "token",
+   "scope": "",
+   "readTools": [
+    "recently_played",
+    "played_games"
+   ],
+   "recipes": [
+    "life-log",
+    "plays-watches",
+    "custom"
+   ],
+   "help": "The name you sign in with. Athena reads which games you played and for how long. It doesn't read your achievements."
+  },
+  {
    "id": "icloud-calendar",
    "label": "iCloud Calendar",
    "tagline": "Events, attendees and notes",
@@ -4404,6 +4431,32 @@
    ],
    "backfill": null,
    "recent": "xbox"
+  },
+  {
+   "provider": "retroachievements",
+   "auth_type": "token",
+   "google_route": null,
+   "adapter": "retroachievements",
+   "directApi": true,
+   "tools": [
+    "recently_played",
+    "played_games"
+   ],
+   "backfill": null,
+   "recent": "retroachievements"
+  },
+  {
+   "provider": "retroachievements",
+   "auth_type": "token",
+   "google_route": "mcp",
+   "adapter": "retroachievements",
+   "directApi": true,
+   "tools": [
+    "recently_played",
+    "played_games"
+   ],
+   "backfill": null,
+   "recent": "retroachievements"
   },
   {
    "provider": "icloud-calendar",
