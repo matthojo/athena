@@ -3,7 +3,7 @@
  * page rather than a form.
  *
  *   ◯  Title                                   (tick it here too)
- *      [Fri] [Priya] [▮▮▯ Medium] [● Work] [Computer]
+ *      [Fri] [↻ Weekly] [Priya] [▮▮▯ Medium] [● Work] [Computer]
  *      Description   rich text; @ links people, notes, anything
  *      Steps 2 of 5  a checklist you can type, tick, reorder and paste into
  *      Links         web pages and things in Athena
@@ -25,7 +25,8 @@ import { confirmDialog } from "./confirm";
 import { choiceChips } from "./fields";
 import { dismissSuggested, personSuggestion } from "./person-suggestion";
 import { loadTodoPeople } from "../db/todo-people";
-import { contextPill, duePill, personPill, priorityPill } from "./todo-props";
+import { contextPill, duePill, personPill, priorityPill, repeatPill } from "./todo-props";
+import { doneWords } from "./loop-row";
 import { stepsEditor } from "./todo-steps";
 import { linksEditor } from "./todo-links";
 import { openDraftSheet } from "./draft-sheet";
@@ -40,6 +41,7 @@ import { relativeTime } from "../lib/format";
 import { openAppLink } from "../lib/app-links";
 import { prefersReducedMotion } from "../lib/motion";
 import { linkTarget, stepProgress, type TodoLink, type TodoPriority, type TodoStep } from "#lib/todo-details";
+import { ruleFields, ruleOf, type RepeatRule } from "#lib/todo-repeat";
 import type { NoteEditorHandle } from "../editor/editor";
 import type { Commitment, CommitmentKind, PersonRef } from "../types";
 import "../styles/todo-detail.css";
@@ -98,6 +100,7 @@ export function openCommitmentSheet(
   let kind: CommitmentKind = effectiveKind();
   let due: string | null = initial?.due_on ?? opts.due ?? null;
   let priority: TodoPriority = initial?.priority ?? 0;
+  let repeat: RepeatRule = ruleOf(initial ?? {});
   let areaId: string | null = initial?.area_id ?? opts.area_id ?? null;
   let whereId: string | null = initial?.where_id ?? opts.where_id ?? null;
   let notes = initial?.notes ?? "";
@@ -148,7 +151,7 @@ export function openCommitmentSheet(
       const c = rec;
       void saving.then(() => {
         window.setTimeout(() => sheet.close(), prefersReducedMotion() ? 0 : 420);
-        showToast(`Done: ${c.title}`, { icon: "check", action: { label: "Undo", run: () => void saveCommitment({ status: "open" }, c.id) } });
+        showToast(doneWords(c), { icon: "check", action: { label: "Undo", run: () => void saveCommitment({ status: "open" }, c.id) } });
       });
     }
   });
@@ -181,6 +184,16 @@ export function openCommitmentSheet(
       due = d;
       dueP.paint();
       if (rec) save({ due_on: d });
+    },
+  });
+  // Ticking a repeating one off adds the next (lib/todo-repeat.ts).
+  const repeatP = repeatPill({
+    value: () => repeat,
+    due: () => due,
+    onChange: (r) => {
+      repeat = r;
+      repeatP.paint();
+      if (rec) save(ruleFields(r));
     },
   });
   const personP = personPill({
@@ -224,7 +237,7 @@ export function openCommitmentSheet(
       if (rec) save({ where_id: id });
     },
   });
-  const props = h("div", { class: "tprops", role: "group", "aria-label": "Details" }, dueP.el, personP.el, priorityP.el, areaP.el, whereP.el);
+  const props = h("div", { class: "tprops", role: "group", "aria-label": "Details" }, dueP.el, repeatP.el, personP.el, priorityP.el, areaP.el, whereP.el);
 
   // Nobody linked, but its words name someone: offer them under the properties. A tap picks them.
   const suggested = h("span", { class: "suggest-person__slot todo-sheet__suggest" });
@@ -385,7 +398,7 @@ export function openCommitmentSheet(
     head.dataset.kind = decision ? "decision" : "loop";
     descLabel.textContent = decision ? "Why" : "Description";
     steps.el.hidden = decision;
-    dueP.el.hidden = priorityP.el.hidden = areaP.el.hidden = whereP.el.hidden = decision;
+    dueP.el.hidden = repeatP.el.hidden = priorityP.el.hidden = areaP.el.hidden = whereP.el.hidden = decision;
     byAthena.hidden = decision || !rec?.context_by_athena;
     personP.paint();
     paintNudge();
@@ -463,7 +476,7 @@ export function openCommitmentSheet(
         due_on: decision ? null : due,
         notes: editor ? editor.getMarkdown() : notes,
         links: links.links(),
-        ...(decision ? {} : { area_id: areaId, where_id: whereId, priority, steps: steps.steps() }),
+        ...(decision ? {} : { area_id: areaId, where_id: whereId, priority, ...ruleFields(repeat), steps: steps.steps() }),
       });
       opts.onSaved?.(created);
       sheet.close();

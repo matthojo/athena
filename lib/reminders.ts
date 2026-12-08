@@ -48,7 +48,8 @@ function weekday(date: string): number {
   return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
 }
 
-function step(date: string, repeat: Exclude<ReminderRepeat, "none">, anchorDay: number): string {
+/** `date` moved on by one repeat: the next weekday for "weekdays", and monthly/yearly back on `anchorDay` where the month has it. */
+export function stepDate(date: string, repeat: Exclude<ReminderRepeat, "none">, anchorDay: number = Number(date.slice(8, 10))): string {
   switch (repeat) {
     case "daily":
       return addDays(date, 1);
@@ -83,7 +84,7 @@ export function nextRemindAt(remindAt: Date, repeat: ReminderRepeat, after: Date
   let at = remindAt;
   // Bounded: a decade of daily steps is far more than any real backlog.
   for (let i = 0; i < 4000 && at.getTime() <= after.getTime(); i++) {
-    next = step(next, repeat, anchor);
+    next = stepDate(next, repeat, anchor);
     at = zonedToInstant(next, time, tz);
   }
   return at;
