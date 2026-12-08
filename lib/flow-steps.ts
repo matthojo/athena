@@ -266,6 +266,7 @@ export function toolValues(gives: FlowValue[], result: string, changes: Array<{ 
  * Broadband: £384.00 in all". Null for the rest. Pure.
  */
 export function lookLine(tool: string, result: string): string | null {
+  if (tool === "games") return gamesLine(result);
   if (tool !== "money") return null;
   let o: { count?: unknown; total?: unknown; payments?: Array<{ merchant?: unknown }> };
   try {
@@ -278,6 +279,23 @@ export function lookLine(tool: string, result: string): string | null {
   const to = merchants.size === 1 && ![...merchants][0].startsWith("Unknown") ? ` to ${clip([...merchants][0], 60)}` : "";
   const total = parseMoney(o.total);
   return `Found ${o.count === 1 ? "1 payment" : `${o.count} payments`}${to}${total ? `: ${moneyWords(total)} in all` : ""}`;
+}
+
+/** Ask's games tool's answer as words: "Played 6h 20m on 4 days, 3 games", or one game's "Played Lumen Drift for 42h on 98 days". */
+function gamesLine(result: string): string | null {
+  let o: { title?: unknown; time?: unknown; minutes?: unknown; days_played?: unknown; games?: unknown };
+  try {
+    o = JSON.parse(result);
+  } catch {
+    return null;
+  }
+  if (typeof o?.days_played !== "number") return null;
+  const days = `${o.days_played} ${o.days_played === 1 ? "day" : "days"}`;
+  const time = typeof o.minutes === "number" && typeof o.time === "string" ? o.time : null;
+  if (typeof o.title === "string") return `Played ${clip(o.title, 60)}${time ? ` for ${time}` : ""} on ${days}`;
+  if (!o.days_played) return "Played nothing";
+  const games = typeof o.games === "number" ? `, ${o.games === 1 ? "1 game" : `${o.games} games`}` : "";
+  return `Played ${time ? `${time} ` : ""}on ${days}${games}`;
 }
 
 // ---------- checks ----------

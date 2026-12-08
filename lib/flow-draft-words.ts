@@ -123,6 +123,7 @@ const TOOL_WORDS: Record<string, string> = {
   money: "Look at payments",
   regular_payments: "Look at regular payments",
   weather: "Check the weather",
+  games: "Look at your games",
   flight_status: "Check the flight",
   train_status: "Check the train",
   trips: "Look at trips",

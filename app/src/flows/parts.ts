@@ -36,6 +36,7 @@ const TOOL_ICON: Record<string, AnyIcon> = {
   find_watch_read: "film",
   money: "card",
   weather: "cloud",
+  games: "game",
   flight_status: "plane",
   train_status: "train",
   add_todo: "todo",

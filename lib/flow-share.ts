@@ -45,7 +45,7 @@ export const MAX_GIVES = 12;
  * reads Ask's tools). lib/flow-share.test.ts checks they match.
  */
 export const FLOW_SHARE_TOOLS: readonly string[] = [
-  "find_people", "find_notes", "find_todos", "find_items", "find_records", "find_saved", "find_watch_read", "money", "regular_payments", "goals", "trips", "purchases", "habits", "days", "health", "places", "weather", "work", "energy", "tracker_history", "train_status", "flight_status", "car_details",
+  "find_people", "find_notes", "find_todos", "find_items", "find_records", "find_saved", "find_watch_read", "money", "regular_payments", "goals", "trips", "purchases", "habits", "days", "health", "places", "weather", "work", "games", "energy", "tracker_history", "train_status", "flight_status", "car_details",
   "add_todo", "add_reminder", "save_note", "file_note", "add_to_list", "add_person", "remember", "log_catch_up", "add_to_watch_read", "update_watch_read", "complete_todo", "change_todo", "save_item", "set_field", "save_record", "link_records", "save_trip", "save_purchase", "file_saved_item",
   "draft_email", "draft_message",
 ];
@@ -79,6 +79,7 @@ export const FLOW_TOOL_SHAPES: Readonly<Record<string, { fields: readonly string
   places: { fields: ["from", "to", "query"], gives: { result: "text" } },
   weather: { fields: ["date", "from", "to", "place"], gives: { result: "text" } },
   work: { fields: ["period", "project"], gives: { result: "text" } },
+  games: { fields: ["period", "game"], gives: { result: "text" } },
   energy: { fields: [], gives: { result: "text" } },
   tracker_history: { fields: ["tracker_id", "saved_id", "query"], gives: { result: "text" } },
   train_status: { fields: ["booking_id"], gives: { result: "text" } },
@@ -864,7 +865,7 @@ export function exportFlow(flow: Pick<Flow, "name" | "trigger" | "steps" | "mone
 /** What each tool step does, for a drafted summary: never the owner's own words. */
 const DOES: Record<string, string> = {
   find_people: "finds a person", find_notes: "finds notes", find_todos: "looks at your to-dos", find_items: "looks something up in Athena", find_records: "looks in your own types", find_saved: "finds something you saved", find_watch_read: "looks at Watch & read",
-  money: "looks at your payments", regular_payments: "looks at your regular payments", goals: "checks your goals", trips: "looks at your trips", purchases: "looks at your orders", habits: "checks your habits", days: "looks at your days", health: "looks at your health", places: "looks at where you went", weather: "checks the weather", work: "looks at your work", energy: "checks your energy use", tracker_history: "checks something you track", train_status: "checks your train", flight_status: "checks your flight", car_details: "checks the car",
+  money: "looks at your payments", regular_payments: "looks at your regular payments", goals: "checks your goals", trips: "looks at your trips", purchases: "looks at your orders", habits: "checks your habits", days: "looks at your days", health: "looks at your health", places: "looks at where you went", weather: "checks the weather", work: "looks at your work", games: "looks at your games", energy: "checks your energy use", tracker_history: "checks something you track", train_status: "checks your train", flight_status: "checks your flight", car_details: "checks the car",
   add_todo: "adds a to-do", add_reminder: "reminds you", save_note: "writes a note", file_note: "files a note", add_to_list: "adds to a list", add_person: "adds a person", remember: "remembers a detail", log_catch_up: "logs a catch-up", add_to_watch_read: "adds to Watch & read", update_watch_read: "updates Watch & read", complete_todo: "ticks off a to-do", change_todo: "changes a to-do", save_item: "saves an item", set_field: "sets a field", save_record: "adds a record", link_records: "links two things", save_trip: "adds a trip", save_purchase: "adds an order", file_saved_item: "files something you saved",
   draft_email: "drafts an email for you", draft_message: "drafts a message for you",
 };

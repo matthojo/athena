@@ -53,6 +53,7 @@ export const FLOW_TOOLS: Record<string, ToolPick> = {
   places: { group: "find", label: "Look at places", hint: "Where you went", gives: [FOUND] },
   weather: { group: "find", label: "Check the weather", hint: "The forecast for a day or a place", gives: [FOUND] },
   work: { group: "find", label: "Look at your work", hint: "Issues and pull requests, counted", gives: [FOUND] },
+  games: { group: "find", label: "Look at your games", hint: "Time played, by period or by game", gives: [FOUND] },
   energy: { group: "find", label: "Check energy use", hint: "Electricity and gas from the meters", gives: [FOUND] },
   tracker_history: { group: "find", label: "Check something tracked", hint: "A price or anything you track", gives: [FOUND] },
   train_status: { group: "find", label: "Check a train", hint: "Live from National Rail", gives: [FOUND] },
