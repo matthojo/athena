@@ -140,7 +140,7 @@ export function checkRead(manifest: SourceManifest, read: KitRead): KitRead {
   const ids = new Set<string>();
   for (const p of read.entries) {
     const where = `${manifest.id}: ${p.date} ${p.entry.kind} ${p.entry.external_id}`;
-    const problems = p.entry.kind === "habit" && manifest.capabilities.habits ? habitProblems(p, key) : playProblems(p, { sources, kinds: plays?.kinds });
+    const problems = p.entry.kind === "habit" && manifest.capabilities.habits ? habitProblems(p, key) : playProblems(p, { sources, kinds: plays?.kinds, covers: plays?.covers });
     assert.deepEqual(problems, [], where);
     const id = `${p.date}\u0000${p.entry.source}\u0000${p.entry.external_id}`;
     assert.ok(!ids.has(id), `${where}: once per read`);

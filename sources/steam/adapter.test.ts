@@ -84,12 +84,12 @@ test("a bad address is refused before the key leaves Athena", async () => {
   assert.equal(directFailure(err)?.status, "needs_auth");
 });
 
-test("recently_played: two-week minutes, total hours, local last-played, store links", async () => {
+test("recently_played: two-week minutes, total hours, local last-played, store links and covers", async () => {
   routes = [RESOLVE, SUMMARY, RECENT, OWNED];
   const acct = await openSteam(connector(), secrets, "Europe/London");
   const r = await acct.call("recently_played", {});
   const out = JSON.parse(r.text);
-  assert.deepEqual(out.items[0], { game: "Hades", minutes_last_2_weeks: 95, hours_total: 52, last_played_date: "2026-11-06", last_played_time: "20:00", link: "https://store.steampowered.com/app/1145360" });
+  assert.deepEqual(out.items[0], { game: "Hades", minutes_last_2_weeks: 95, hours_total: 52, last_played_date: "2026-11-06", last_played_time: "20:00", link: "https://store.steampowered.com/app/1145360", image: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1145360/header.jpg" });
   assert.equal(out.minutes_last_2_weeks, 135);
   assert.doesNotMatch(r.text, /ABCDEF/);
   assert.equal(calls[0].searchParams.get("vanityurl"), "jordanplays");

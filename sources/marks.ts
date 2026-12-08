@@ -88,6 +88,7 @@ import readai from "./readai/mark";
 import readwise from "./readwise/mark";
 import readwise_reader from "./readwise-reader/mark";
 import reddit from "./reddit/mark";
+import retroachievements from "./retroachievements/mark";
 import sentry from "./sentry/mark";
 import slack from "./slack/mark";
 import spotify from "./spotify/mark";
@@ -107,6 +108,7 @@ import vimeo from "./vimeo/mark";
 import web_search from "./web-search/mark";
 import webex from "./webex/mark";
 import whoop from "./whoop/mark";
+import xbox from "./xbox/mark";
 import youtube from "./youtube/mark";
 import zapier from "./zapier/mark";
 import zoom from "./zoom/mark";
@@ -126,7 +128,7 @@ import overcast_file from "./overcast/file-mark";
 import spotify_file from "./spotify/file-mark";
 import tfl_file from "./tfl/file-mark";
 
-export const SOURCE_MARKS: Readonly<Record<string, string>> = { activepieces, airtable, anthropic, "apple-music": apple_music, asana, atlassian, attio, bluesky, box, buildkite, calendly, chesscom, clickup, close, coda, datadog, deezer, dpd, dropbox, elevenlabs, eventbrite, fastmail, fathom, fellow, figma, fireflies, framer, front, gemini, github, gitlab, gmail, goodreads, "google-calendar": google_calendar, "google-docs": google_docs, "google-maps": google_maps, "google-meet": google_meet, "google-routes": google_routes, "google-timeline": google_timeline, gorgias, granola, helpscout, hubspot, "icloud-calendar": icloud_calendar, "icloud-contacts": icloud_contacts, intercom, jellyfin, krisp, lastfm, letterboxd, lichess, linear, listenbrainz, loom, make, maptiler, mastodon, meta, "microsoft-teams": microsoft_teams, miro, missive, monday, monzo, musicbrainz, "national-rail": national_rail, neon, netflix, netlify, "netlify-ai": netlify_ai, notion, ollama, onedrive, openai, openrouter, openstreetmap, otter, oura, "outlook-calendar": outlook_calendar, "outlook-mail": outlook_mail, overcast, plex, posthog, raindrop, readai, readwise, "readwise-reader": readwise_reader, reddit, sentry, slack, spotify, starling, steam, strava, supabase, swarm, tfl, tldv, todoist, trakt, trello, tripit, ups, vimeo, "web-search": web_search, webex, whoop, youtube, zapier, zoom };
+export const SOURCE_MARKS: Readonly<Record<string, string>> = { activepieces, airtable, anthropic, "apple-music": apple_music, asana, atlassian, attio, bluesky, box, buildkite, calendly, chesscom, clickup, close, coda, datadog, deezer, dpd, dropbox, elevenlabs, eventbrite, fastmail, fathom, fellow, figma, fireflies, framer, front, gemini, github, gitlab, gmail, goodreads, "google-calendar": google_calendar, "google-docs": google_docs, "google-maps": google_maps, "google-meet": google_meet, "google-routes": google_routes, "google-timeline": google_timeline, gorgias, granola, helpscout, hubspot, "icloud-calendar": icloud_calendar, "icloud-contacts": icloud_contacts, intercom, jellyfin, krisp, lastfm, letterboxd, lichess, linear, listenbrainz, loom, make, maptiler, mastodon, meta, "microsoft-teams": microsoft_teams, miro, missive, monday, monzo, musicbrainz, "national-rail": national_rail, neon, netflix, netlify, "netlify-ai": netlify_ai, notion, ollama, onedrive, openai, openrouter, openstreetmap, otter, oura, "outlook-calendar": outlook_calendar, "outlook-mail": outlook_mail, overcast, plex, posthog, raindrop, readai, readwise, "readwise-reader": readwise_reader, reddit, retroachievements, sentry, slack, spotify, starling, steam, strava, supabase, swarm, tfl, tldv, todoist, trakt, trello, tripit, ups, vimeo, "web-search": web_search, webex, whoop, xbox, youtube, zapier, zoom };
 
 /** A file import's mark, by source id. */
 export const SOURCE_FILE_MARKS: Readonly<Record<string, string>> = { amazon: amazon_file, "apple-music": apple_music_file, "apple-notes": apple_notes_file, bearable: bearable_file, "day-one": day_one_file, daylio: daylio_file, evernote: evernote_file, "google-keep": google_keep_file, iplayer: iplayer_file, loop: loop_file, notion: notion_file, obsidian: obsidian_file, overcast: overcast_file, spotify: spotify_file, tfl: tfl_file };

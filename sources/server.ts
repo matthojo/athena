@@ -66,6 +66,7 @@ import polar from "./polar/server";
 import raindrop from "./raindrop/server";
 import readwise from "./readwise/server";
 import reddit from "./reddit/server";
+import retroachievements from "./retroachievements/server";
 import slack from "./slack/server";
 import spotify from "./spotify/server";
 import stadia from "./stadia/server";
@@ -81,6 +82,7 @@ import tripit from "./tripit/server";
 import web_search from "./web-search/server";
 import whoop from "./whoop/server";
 import withings from "./withings/server";
+import xbox from "./xbox/server";
 import youtube from "./youtube/server";
 
-export const SOURCE_SERVERS: readonly SourceServer[] = [amazon, anthropic, apple_music, apple_notes, bear, bearable, bluesky, chesscom, day_one, daylio, deezer, dvla, dvsa_mot, elevenlabs, er_api, eventbrite, evernote, fastmail, gemini, github, gmail, goodreads, google_calendar, google_docs, google_keep, google_routes, habitify, home_connect, icloud_calendar, icloud_contacts, iplayer, jellyfin, lastfm, letterboxd, lichess, linear, listenbrainz, loop, maptiler, mastodon, meta, monzo, musicbrainz, national_rail, netflix, netlify_ai, nominatim, notion, obsidian, octopus, ollama, open_meteo, openai, openlibrary, openrouter, opensky, oura, outlook_calendar, outlook_mail, overcast, plex, polar, raindrop, readwise, reddit, slack, spotify, stadia, starling, steam, strava, swarm, tfl, themoviedb, todoist, trakt, tripit, web_search, whoop, withings, youtube];
+export const SOURCE_SERVERS: readonly SourceServer[] = [amazon, anthropic, apple_music, apple_notes, bear, bearable, bluesky, chesscom, day_one, daylio, deezer, dvla, dvsa_mot, elevenlabs, er_api, eventbrite, evernote, fastmail, gemini, github, gmail, goodreads, google_calendar, google_docs, google_keep, google_routes, habitify, home_connect, icloud_calendar, icloud_contacts, iplayer, jellyfin, lastfm, letterboxd, lichess, linear, listenbrainz, loop, maptiler, mastodon, meta, monzo, musicbrainz, national_rail, netflix, netlify_ai, nominatim, notion, obsidian, octopus, ollama, open_meteo, openai, openlibrary, openrouter, opensky, oura, outlook_calendar, outlook_mail, overcast, plex, polar, raindrop, readwise, reddit, retroachievements, slack, spotify, stadia, starling, steam, strava, swarm, tfl, themoviedb, todoist, trakt, tripit, web_search, whoop, withings, xbox, youtube];

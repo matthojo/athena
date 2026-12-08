@@ -162,7 +162,15 @@ function played(entries: DayEntry[]): HTMLElement {
       h(
         "li",
         { class: "shelf__item" },
-        item(e, "poster poster--wide", artTile(e.art, { frame: [3, 4], initials: initialsOf(e.title), className: "poster__art" }), h("span", { class: "poster__title" }, e.title), h("span", { class: "poster__sub" }, [e.minutes ? hoursMinutes(e.minutes) : null, e.subtitle, e.note, sourceName(e.source)].filter(Boolean).join(" · ")))
+        item(
+          e,
+          "poster poster--wide",
+          artTile(e.art, { frame: [3, 4], initials: initialsOf(e.title), className: "poster__art" }),
+          h("span", { class: "poster__title" }, e.title),
+          // Today's time and where, then what the source says about the game (its platform and total) and the owner's note.
+          h("span", { class: "poster__sub" }, [e.minutes ? hoursMinutes(e.minutes) : null, sourceName(e.source)].filter(Boolean).join(" · ")),
+          e.subtitle || e.note ? h("span", { class: "poster__sub" }, [e.subtitle, e.note].filter(Boolean).join(" · ")) : null
+        )
       )
     )
   );
