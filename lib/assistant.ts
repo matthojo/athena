@@ -54,7 +54,7 @@ import {
 import { addFact, findPeople, listCommitments, listFacts, listInteractions, logInteraction, nextInSeries, upsertCommitment } from "./memory";
 import { listContexts } from "./todo-contexts";
 import { askLinks, modelLinks, nameOfPriority, PRIORITY_NAMES, priorityOfName, STEPS_RULE, todoExtras } from "./todo-details";
-import { TODO_REPEATS, type TodoRepeat } from "./todo-repeat";
+import { MAX_EVERY, TODO_REPEATS, WEEKDAYS, type TodoRepeat, type Weekday } from "./todo-repeat";
 import { contextByName, contextsOf, filterByContext } from "./todo-context";
 import { getReadingItem, listReading, upsertReadingItem, type ReadingItem } from "./memory";
 import { KIND_WORDS, PROGRESS_UNITS, progressWords, READING_KINDS, READING_STATUSES, WATCH_READ, type ProgressUnit } from "./watch-read";
@@ -788,6 +788,9 @@ export const TOOLS: Anthropic.Tool[] = [
         links: { type: "array", items: { type: "string" }, description: "Pages it needs (https addresses) or things in Athena (athena://person/<id>, athena://note/<id>…), only ones you were given or found." },
         priority: { type: "string", enum: [...PRIORITY_NAMES], description: "Only when the owner says how urgent it is, or the source does." },
         repeat: { type: "string", enum: [...TODO_REPEATS], description: "Only when the owner says it comes back (\"every week\", \"each month\"). Ticking it off adds the next one." },
+        repeat_every: { type: "integer", minimum: 1, maximum: MAX_EVERY, description: "With repeat: every how many days, weeks, months or years. \"Every other week\" is weekly with 2, \"every quarter\" monthly with 3." },
+        repeat_days: { type: "array", items: { type: "string", enum: [...WEEKDAYS] }, description: "With weekly: the days it falls on, when the owner names them (\"Tuesdays and Thursdays\")." },
+        repeat_last_day: { type: "boolean", description: "With monthly: on the last day of the month." },
       },
       required: ["title", "kind"],
     },
@@ -1119,6 +1122,9 @@ const inputs = {
       links: z.array(z.string().max(2000)).max(20).optional(),
       priority: z.enum(PRIORITY_NAMES).optional(),
       repeat: z.enum(TODO_REPEATS as [TodoRepeat, ...TodoRepeat[]]).optional(),
+      repeat_every: z.number().int().min(1).max(MAX_EVERY).optional(),
+      repeat_days: z.array(z.enum(WEEKDAYS as [Weekday, ...Weekday[]])).max(7).optional(),
+      repeat_last_day: z.boolean().optional(),
     })
     .refine((t) => t.kind === "todo" || !!t.person_id, "i_owe and waiting_on need the person_id"),
   complete_todo: z.object({ id: UUID }),
@@ -1678,6 +1684,9 @@ export class Session {
               ...(c.status !== "open" ? { status: c.status } : {}),
               ...(c.priority ? { priority: nameOfPriority(c.priority) } : {}),
               ...(c.repeat !== "none" ? { repeat: c.repeat } : {}),
+              ...(c.repeat !== "none" && c.repeat_every > 1 ? { repeat_every: c.repeat_every } : {}),
+              ...(c.repeat !== "none" && c.repeat_days ? { repeat_days: c.repeat_days } : {}),
+              ...(c.repeat !== "none" && c.repeat_last_day ? { repeat_last_day: true } : {}),
               // Ids so change_todo can tick, untick or remove one step.
               ...(c.steps.length ? { steps: c.steps.map((st) => ({ id: st.id, text: st.text, done: st.done })) } : {}),
               ...(c.links.length ? { links: c.links.map((l) => ({ title: l.title, url: l.url })) } : {}),
@@ -1703,7 +1712,9 @@ export class Session {
           ...(input.steps?.length ? { steps: input.steps } : {}),
           ...(links.length ? { links } : {}),
           ...(input.priority && input.priority !== "none" ? { priority: priorityOfName(input.priority) } : {}),
-          ...(input.repeat && input.repeat !== "none" ? { repeat: input.repeat } : {}),
+          ...(input.repeat && input.repeat !== "none"
+            ? { repeat: input.repeat, repeat_every: input.repeat_every, repeat_days: input.repeat_days, repeat_last_day: input.repeat_last_day }
+            : {}),
         });
         const who = input.kind === "waiting_on" && person ? `Waiting on ${person.name}` : input.kind === "i_owe" && person ? `For ${person.name}` : "To do";
         const extras = todoExtras(c);

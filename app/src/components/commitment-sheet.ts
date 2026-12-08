@@ -41,7 +41,7 @@ import { relativeTime } from "../lib/format";
 import { openAppLink } from "../lib/app-links";
 import { prefersReducedMotion } from "../lib/motion";
 import { linkTarget, stepProgress, type TodoLink, type TodoPriority, type TodoStep } from "#lib/todo-details";
-import type { TodoRepeat } from "#lib/todo-repeat";
+import { ruleFields, ruleOf, type RepeatRule } from "#lib/todo-repeat";
 import type { NoteEditorHandle } from "../editor/editor";
 import type { Commitment, CommitmentKind, PersonRef } from "../types";
 import "../styles/todo-detail.css";
@@ -100,7 +100,7 @@ export function openCommitmentSheet(
   let kind: CommitmentKind = effectiveKind();
   let due: string | null = initial?.due_on ?? opts.due ?? null;
   let priority: TodoPriority = initial?.priority ?? 0;
-  let repeat: TodoRepeat = initial?.repeat ?? "none";
+  let repeat: RepeatRule = ruleOf(initial ?? {});
   let areaId: string | null = initial?.area_id ?? opts.area_id ?? null;
   let whereId: string | null = initial?.where_id ?? opts.where_id ?? null;
   let notes = initial?.notes ?? "";
@@ -193,7 +193,7 @@ export function openCommitmentSheet(
     onChange: (r) => {
       repeat = r;
       repeatP.paint();
-      if (rec) save({ repeat: r });
+      if (rec) save(ruleFields(r));
     },
   });
   const personP = personPill({
@@ -476,7 +476,7 @@ export function openCommitmentSheet(
         due_on: decision ? null : due,
         notes: editor ? editor.getMarkdown() : notes,
         links: links.links(),
-        ...(decision ? {} : { area_id: areaId, where_id: whereId, priority, repeat, steps: steps.steps() }),
+        ...(decision ? {} : { area_id: areaId, where_id: whereId, priority, ...ruleFields(repeat), steps: steps.steps() }),
       });
       opts.onSaved?.(created);
       sheet.close();

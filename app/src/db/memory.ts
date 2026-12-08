@@ -28,7 +28,7 @@ import { markdownToText } from "../lib/markdown-text";
 import { chatSource } from "#lib/capabilities/chat";
 import { addDays, daysBetween, upcomingOccurrences } from "#lib/dates";
 import { cleanLinks, cleanPriority, cleanSteps } from "#lib/todo-details";
-import { cleanRepeat, isRepeating, nextDueOn, repeatAnchor } from "#lib/todo-repeat";
+import { cleanRepeatRule, isRepeating, nextDueOn, repeatAnchor, ruleFields, ruleOf } from "#lib/todo-repeat";
 import { caughtBy, sameKey } from "#lib/suggestion-similar";
 import { sampleOrderFor, sampleSaveFoundPurchase } from "./trips";
 
@@ -192,6 +192,9 @@ export async function saveCommitment(input: Partial<Commitment>, id?: string): P
       links: [],
       priority: 0,
       repeat: "none",
+      repeat_every: 1,
+      repeat_days: null,
+      repeat_last_day: false,
       archived_at: null,
       created_at: nowIso(),
       updated_at: nowIso(),
@@ -201,7 +204,8 @@ export async function saveCommitment(input: Partial<Commitment>, id?: string): P
     if (input.steps !== undefined) next.steps = cleanSteps(input.steps);
     if (input.links !== undefined) next.links = cleanLinks(input.links);
     if (input.priority !== undefined) next.priority = cleanPriority(input.priority) ?? 0;
-    if (input.repeat !== undefined) next.repeat = next.kind === "decision" ? "none" : (cleanRepeat(input.repeat) ?? "none");
+    const rule = cleanRepeatRule(input);
+    if (rule) Object.assign(next, ruleFields(next.kind === "decision" ? ruleOf({}) : rule));
     if (input.repeat !== undefined || input.due_on !== undefined) next.repeat_day = null;
     if (input.status && input.status !== base.status) next.done_at = input.status === "done" ? nowIso() : null;
     if ("person_id" in input) next.person = await personRef(input.person_id);
@@ -229,7 +233,7 @@ async function sampleNextRepeat(c: Commitment): Promise<void> {
     ...c,
     id: crypto.randomUUID(),
     status: "open",
-    due_on: nextDueOn({ due: c.due_on, repeat: c.repeat, today: localToday(), anchorDay: anchor }),
+    due_on: nextDueOn({ due: c.due_on, rule: ruleOf(c), today: localToday(), anchorDay: anchor }),
     steps: (c.steps ?? []).map((s) => ({ ...s, done: false })),
     repeat_day: anchor,
     repeat_of: c.id,

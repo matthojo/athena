@@ -59,7 +59,7 @@ import { MAX_TAGS, nameList, readMeta, TAG_LENGTH, type WatchMeta } from "./watc
 import { searchableValues } from "./custom-fields";
 import { autoContext, checkContextIds, rememberCorrection, type AutoContextInput } from "./todo-contexts";
 import { cleanLinks, cleanPriority, cleanSteps, linkableText, readList, stepsText, TodoDetailsError, type TodoLink, type TodoPriority, type TodoStep } from "./todo-details";
-import { cleanRepeat, isRepeating, nextDueOn, repeatAnchor, type TodoRepeat } from "./todo-repeat";
+import { cleanRepeatRule, isRepeating, nextDueOn, repeatAnchor, ruleOf, type RepeatRule, type TodoRepeat, type Weekday } from "./todo-repeat";
 import { isVia, provenanceValues, type Provenance as SourceProvenance } from "./provenance";
 
 // ---------- Shared shapes ----------
@@ -164,6 +164,12 @@ export interface Commitment {
   priority: TodoPriority;
   /** How often it comes back (lib/todo-repeat.ts); 'none' for once. Ticking it off adds the next one. */
   repeat: TodoRepeat;
+  /** Every how many days, weeks, months or years; 1 for most. */
+  repeat_every: number;
+  /** A weekly one's days of the week, Monday first; null for its due date's own day. */
+  repeat_days: Weekday[] | null;
+  /** A monthly one falls on the last day of the month. */
+  repeat_last_day: boolean;
   /** The day of the month a monthly or yearly series keeps; null until the series has moved on once. */
   repeat_day: number | null;
   /** The to-do this one follows on from in its series, or null. */
@@ -190,8 +196,14 @@ export interface CommitmentInput extends Provenance {
   /** The whole link list (replaces what's there): addresses or { id?, url, title? }. */
   links?: unknown;
   priority?: unknown;
-  /** How often it repeats: daily, weekdays, weekly, monthly, yearly, or none (null too). */
+  /** How often it repeats: daily, weekdays, weekly, monthly, yearly, or none (null too). The three below go with it. */
   repeat?: unknown;
+  /** Every how many days, weeks, months or years: 1 to 99. */
+  repeat_every?: unknown;
+  /** A weekly one's days: ["tue", "thu"]. */
+  repeat_days?: unknown;
+  /** A monthly one falls on the last day of the month. */
+  repeat_last_day?: unknown;
   /**
    * When Athena files it (an agent, a collection, Ask): what it knows for
    * choosing a context (lib/todo-contexts.ts autoContext). Without area_id or
@@ -206,7 +218,7 @@ const COMMITMENT_SELECT = `
     c.source, c.source_ref, c.source_quote, c.confidence,
     CASE WHEN ca.archived_at IS NULL THEN c.area_id END AS area_id,
     CASE WHEN cw.archived_at IS NULL THEN c.where_id END AS where_id,
-    c.context_by_athena, c.steps, c.links, c.priority, c.repeat, c.repeat_day, c.repeat_of, c.done_at, c.archived_at, c.created_at, c.updated_at
+    c.context_by_athena, c.steps, c.links, c.priority, c.repeat, c.repeat_every, c.repeat_days, c.repeat_last_day, c.repeat_day, c.repeat_of, c.done_at, c.archived_at, c.created_at, c.updated_at
   FROM commitments c
   LEFT JOIN people p ON p.id = c.person_id AND p.archived_at IS NULL
   LEFT JOIN todo_contexts ca ON ca.id = c.area_id
@@ -218,6 +230,9 @@ function shapeCommitment(row: Commitment): Commitment {
   row.links = readList(row.links, cleanLinks);
   row.priority = (row.priority ?? 0) as TodoPriority;
   row.repeat ??= "none";
+  row.repeat_every ??= 1;
+  row.repeat_days ??= null;
+  row.repeat_last_day ??= false;
   row.repeat_day ??= null;
   row.repeat_of ??= null;
   return row;
@@ -236,13 +251,13 @@ export async function getCommitment(id: string, opts: { includeArchived?: boolea
 }
 
 /** The details of a write, tidied: undefined where the input left them alone. Bad input is a 400. */
-function commitmentDetails(input: CommitmentInput): { steps?: TodoStep[]; links?: TodoLink[]; priority?: TodoPriority; repeat?: TodoRepeat } {
+function commitmentDetails(input: CommitmentInput): { steps?: TodoStep[]; links?: TodoLink[]; priority?: TodoPriority; repeat?: RepeatRule } {
   try {
     return {
       steps: input.steps === undefined ? undefined : cleanSteps(input.steps),
       links: input.links === undefined ? undefined : cleanLinks(input.links),
       priority: cleanPriority(input.priority),
-      repeat: cleanRepeat(input.repeat),
+      repeat: cleanRepeatRule(input),
     };
   } catch (error) {
     if (error instanceof TodoDetailsError) throw new AthenaInputError(error.message);
@@ -292,6 +307,9 @@ export async function upsertCommitment(input: CommitmentInput): Promise<Commitme
          links = CASE WHEN $16::boolean THEN $17::jsonb ELSE links END,
          priority = COALESCE($18::smallint, priority),
          repeat = COALESCE($19::text, repeat),
+         repeat_every = CASE WHEN $19::text IS NOT NULL THEN $20::smallint ELSE repeat_every END,
+         repeat_days = CASE WHEN $19::text IS NOT NULL THEN $21::text[] ELSE repeat_days END,
+         repeat_last_day = CASE WHEN $19::text IS NOT NULL THEN $22::boolean ELSE repeat_last_day END,
          -- A new due date or a new repeat starts the series' day of the month again.
          repeat_day = CASE WHEN $5::boolean OR $19::text IS NOT NULL THEN NULL ELSE repeat_day END,
          updated_at = now()
@@ -316,7 +334,10 @@ export async function upsertCommitment(input: CommitmentInput): Promise<Commitme
         details.links !== undefined,
         details.links ? s.json(details.links) : null,
         details.priority ?? null,
-        details.repeat ?? null,
+        details.repeat?.repeat ?? null,
+        details.repeat?.every ?? 1,
+        details.repeat?.days ?? null,
+        details.repeat?.last_day ?? false,
       ],
     );
     if (!row) throw new AthenaInputError(`Commitment ${input.id} not found`, 404);
@@ -350,8 +371,9 @@ export async function upsertCommitment(input: CommitmentInput): Promise<Commitme
   }
   const [row] = await q<{ id: string }>(
     `INSERT INTO commitments (title, kind, status, done_at, due_on, notes, person_id, source, source_ref, source_quote, confidence, area_id, where_id, context_by_athena, steps, links, priority,
-                              source_id, connector_id, via, repeat)
-     VALUES ($1, $2, $3, CASE WHEN $3 = 'done' THEN now() END, $4::date, $5, $6::uuid, $7, $8, $9, $10, $11::uuid, $12::uuid, $13, $14::jsonb, $15::jsonb, $16, $17, $18, $19, $20)
+                              source_id, connector_id, via, repeat, repeat_every, repeat_days, repeat_last_day)
+     VALUES ($1, $2, $3, CASE WHEN $3 = 'done' THEN now() END, $4::date, $5, $6::uuid, $7, $8, $9, $10, $11::uuid, $12::uuid, $13, $14::jsonb, $15::jsonb, $16, $17, $18, $19,
+             $20, $21, $22::text[], $23)
      RETURNING id`,
     [
       s.text(title),
@@ -371,7 +393,10 @@ export async function upsertCommitment(input: CommitmentInput): Promise<Commitme
       details.links?.length ? s.json(details.links) : null,
       details.priority ?? 0,
       ...provenanceValues(input.provenance),
-      finalKind === "decision" ? "none" : (details.repeat ?? "none"),
+      ...(() => {
+        const r = finalKind === "decision" ? undefined : details.repeat;
+        return [r?.repeat ?? "none", r?.every ?? 1, r?.days ?? null, r?.last_day ?? false];
+      })(),
     ],
   );
   const created = (await getCommitment(row.id))!;
@@ -388,14 +413,14 @@ async function addNextRepeat(c: Commitment): Promise<void> {
   if (c.status !== "done" || c.kind === "decision" || c.archived_at || !isRepeating(c.repeat)) return;
   const today = zonedToday(new Date(), await getOwnerTimeZone());
   const anchor = repeatAnchor(c.due_on, c.repeat_day);
-  const due = nextDueOn({ due: c.due_on, repeat: c.repeat, today, anchorDay: anchor });
+  const due = nextDueOn({ due: c.due_on, rule: ruleOf(c), today, anchorDay: anchor });
   // Steps start again unticked; when none could be read (sealed under another key), they're copied as stored.
   const steps = c.steps.length ? (await sealer()).json(c.steps.map((step) => ({ ...step, done: false }))) : null;
   const [row] = await q<{ id: string }>(
     `INSERT INTO commitments (title, kind, status, due_on, notes, person_id, source, source_quote, confidence, area_id, where_id, context_by_athena,
-                              steps, links, priority, repeat, repeat_day, repeat_of, source_id, connector_id, via)
+                              steps, links, priority, repeat, repeat_every, repeat_days, repeat_last_day, repeat_day, repeat_of, source_id, connector_id, via)
      SELECT title, kind, 'open', $2::date, notes, person_id, source, source_quote, confidence, area_id, where_id, context_by_athena,
-            COALESCE($3::jsonb, steps), links, priority, repeat, $4::smallint, id, source_id, connector_id, via
+            COALESCE($3::jsonb, steps), links, priority, repeat, repeat_every, repeat_days, repeat_last_day, $4::smallint, id, source_id, connector_id, via
        FROM commitments
       WHERE id = $1 AND status = 'done' AND repeat <> 'none'
      ON CONFLICT (repeat_of) WHERE repeat_of IS NOT NULL DO NOTHING

@@ -398,10 +398,117 @@
   color: var(--ink-3);
 }
 
-.todo-pop__empty {
+.todo-pop__empty,
+.todo-pop__note {
   margin: var(--space-xs) var(--space-xs-sm);
   font-size: var(--text-small);
   color: var(--ink-3);
+}
+
+.todo-pop__note {
+  text-wrap: pretty;
+}
+
+/* The custom repeat: every how many, the unit, the days or the day of the month, then the rule in words. */
+.rpt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: 0 var(--space-3xs) var(--space-3xs);
+}
+
+.rpt__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  margin-left: calc(-1 * var(--space-3xs));
+}
+
+.rpt__title {
+  margin: 0;
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+}
+
+.rpt__every {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: var(--space-xs-sm);
+}
+
+.rpt__stepper .icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.rpt__units .seg__item {
+  padding: 0 var(--space-3xs);
+  text-overflow: clip;
+}
+
+.rpt__every-label {
+  font-size: var(--text-small);
+  font-weight: var(--weight-medium);
+}
+
+.rpt__count {
+  min-width: 3ch;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-semibold);
+  text-align: center;
+}
+
+.rpt__section[hidden] {
+  display: none;
+}
+
+.rpt__section .todo-pop__label {
+  margin-top: 0;
+}
+
+.rpt__days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: var(--space-3xs);
+}
+
+.rpt__day {
+  font-weight: var(--weight-medium);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.rpt__foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  padding: var(--space-xs) 0 0 var(--space-xs-sm);
+  border-top: 1px solid var(--line);
+}
+
+.rpt__summary {
+  min-width: 0;
+}
+
+.rpt__words,
+.rpt__then {
+  margin: 0;
+  font-size: var(--text-small);
+  text-wrap: pretty;
+}
+
+.rpt__words {
+  font-weight: var(--weight-medium);
+}
+
+.rpt__then {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.rpt__foot .btn {
+  flex: none;
 }
 
 .todo-pop .menu__sep {

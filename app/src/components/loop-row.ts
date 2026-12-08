@@ -17,7 +17,7 @@ import { localToday } from "../lib/time";
 import { collapse, dur, expand, finishPlan, finishQueue, motionWait } from "../lib/finish-motion";
 import { prefersReducedMotion } from "../lib/motion";
 import { stepProgress } from "#lib/todo-details";
-import { isRepeating, nextDueOn, repeatAnchor, TODO_REPEAT_LABEL } from "#lib/todo-repeat";
+import { describeRepeat, isRepeating, nextDueOn, repeatAnchor, ruleOf, shortRepeat } from "#lib/todo-repeat";
 import "../styles/todo-detail.css";
 import type { Commitment } from "../types";
 import { locale as ownerLocale } from "#lib/region";
@@ -69,18 +69,18 @@ export function dueLabel(due: string, today = localToday()): { text: string; ton
  * What the toast says when a to-do is ticked off: "Done: Put the bins out", and for a
  * repeating one when the next is due, worked out the way the server does (lib/todo-repeat.ts).
  */
-export function doneWords(c: Pick<Commitment, "title" | "due_on" | "repeat" | "repeat_day" | "kind">, today = localToday()): string {
+export function doneWords(c: Pick<Commitment, "title" | "due_on" | "repeat" | "repeat_every" | "repeat_days" | "repeat_last_day" | "repeat_day" | "kind">, today = localToday()): string {
   if (c.kind === "decision" || !isRepeating(c.repeat)) return `Done: ${c.title}`;
-  const next = nextDueOn({ due: c.due_on, repeat: c.repeat, today, anchorDay: repeatAnchor(c.due_on, c.repeat_day) });
-  // Always after today, so "Tomorrow", a weekday or a date.
-  const when = dueLabel(next, today).text;
+  const next = nextDueOn({ due: c.due_on, rule: ruleOf(c), today, anchorDay: repeatAnchor(c.due_on, c.repeat_day) });
+  // Always after today, so "Tomorrow", a weekday or a date; a year away, with its year.
+  const when = daysBetween(today, next) > 300 ? calendarDate(next, true) : dueLabel(next, today).text;
   return `Done: ${c.title}. Next one due ${when === "Tomorrow" ? "tomorrow" : when}`;
 }
 
 /** A small ↻ after the date of a to-do that repeats; it's part of when it's due. Null when it doesn't. */
 function repeatMark(c: Commitment): HTMLElement | null {
   if (c.status === "done" || !isRepeating(c.repeat)) return null;
-  const label = `Repeats ${TODO_REPEAT_LABEL[c.repeat].toLowerCase()}`;
+  const label = `Repeats ${describeRepeat(ruleOf(c)).toLowerCase()}`;
   return h("span", { class: "loop__repeat", title: label, role: "img", "aria-label": label }, icons.repeat());
 }
 
@@ -119,7 +119,7 @@ export function loopRow(c: Commitment, opts: { onOpen: (c: Commitment) => void; 
   else if (c.due_on && !decision) {
     const due = dueLabel(c.due_on, opts.today);
     meta.push(h("span", { class: "loop__due", "data-tone": due.tone || undefined }, due.tone === "late" ? icons.clock() : null, due.text, repeatMark(c)));
-  } else if (!decision && !done && isRepeating(c.repeat)) meta.push(h("span", { class: "loop__due" }, repeatMark(c)));
+  } else if (!decision && !done && isRepeating(c.repeat)) meta.push(h("span", { class: "loop__due", title: `Repeats ${describeRepeat(ruleOf(c)).toLowerCase()}` }, h("span", { class: "loop__repeat", "aria-hidden": "true" }, icons.repeat()), shortRepeat(ruleOf(c))));
   // Three things and no more: who it's for, when it's due, how far along. Its priority, links,
   // description, area and where are on its own page, and To do's filters and groups sort by them.
   if (!decision && !done) {

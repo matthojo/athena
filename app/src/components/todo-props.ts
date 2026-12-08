@@ -21,7 +21,25 @@ import { dueLabel } from "./loop-row";
 import { addDays, daysBetween } from "#lib/dates";
 import { localToday } from "../lib/time";
 import { PRIORITY_LABEL, type TodoPriority } from "#lib/todo-details";
-import { nextDueOn, TODO_REPEAT_LABEL, TODO_REPEAT_SHORT, TODO_REPEATS, type TodoRepeat } from "#lib/todo-repeat";
+import {
+  describeRepeat,
+  isPlainRule,
+  MAX_EVERY,
+  nextDueOn,
+  NO_REPEAT,
+  REPEAT_UNIT,
+  sameRule,
+  shortRepeat,
+  tidyRule,
+  TODO_REPEAT_LABEL,
+  TODO_REPEAT_SHORT,
+  TODO_REPEATS,
+  WEEKDAY_LONG,
+  WEEKDAYS,
+  type RepeatRule,
+  type TodoRepeat,
+  type Weekday,
+} from "#lib/todo-repeat";
 import type { PersonRef } from "../types";
 import { dateFormat } from "#lib/region";
 
@@ -249,18 +267,26 @@ export function duePill(opts: { value: () => string | null; onChange: (d: string
 
 // ---------- repeat ----------
 
-/** "Then Fri 18 Dec": the date after this one's due date in the series, for the menu's hint. None without a due date. */
-function repeatHint(r: Exclude<TodoRepeat, "none">, due: string | null): string | undefined {
-  return due ? `Then ${DAY_MONTH().format(utc(nextDueOn({ due, repeat: r, today: due })))}` : undefined;
+const DAY_MONTH_YEAR = () => dateFormat({ day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const NARROW_DAY = () => dateFormat({ weekday: "narrow", timeZone: "UTC" });
+const PLAIN = TODO_REPEATS.filter((r): r is Exclude<TodoRepeat, "none"> => r !== "none");
+/** A Monday, so WEEKDAYS[i] is 5 Jan 2026 plus i days. */
+const MONDAY = "2026-01-05";
+
+/** "Then Fri 18 Dec": the date after this one's due date in the series, for the menu's hint; a year away, "Then 8 Dec 2027". None without a due date. */
+function repeatHint(rule: RepeatRule, due: string | null): string | undefined {
+  if (!due || rule.repeat === "none") return undefined;
+  const next = nextDueOn({ due, rule, today: due });
+  return `Then ${(daysBetween(due, next) > 300 ? DAY_MONTH_YEAR() : DAY_MONTH()).format(utc(next))}`;
 }
 
-export function repeatPill(opts: { value: () => TodoRepeat; due: () => string | null; onChange: (r: TodoRepeat) => void }): PropPill {
+export function repeatPill(opts: { value: () => RepeatRule; due: () => string | null; onChange: (r: RepeatRule) => void }): PropPill {
   return pill({
     name: "repeat",
     paint(btn) {
       const r = opts.value();
-      if (r === "none") return fill(btn, icons.repeat(), TODO_REPEAT_SHORT.none, false, "Repeat: doesn't repeat. Set one");
-      fill(btn, icons.repeat(), TODO_REPEAT_SHORT[r], true, `Repeats ${TODO_REPEAT_LABEL[r].toLowerCase()}. Change`);
+      if (r.repeat === "none") return fill(btn, icons.repeat(), TODO_REPEAT_SHORT.none, false, "Repeat: none. Set one");
+      fill(btn, icons.repeat(), shortRepeat(r), true, `Repeats ${describeRepeat(r).toLowerCase()}. Change`);
     },
     open(btn) {
       openPopover(
@@ -268,30 +294,178 @@ export function repeatPill(opts: { value: () => TodoRepeat; due: () => string | 
         (close) => {
           const now = opts.value();
           const due = opts.due();
-          const pick = (r: TodoRepeat) => {
+          const pick = (r: RepeatRule) => {
             close();
-            if (r !== now) opts.onChange(r);
+            if (!sameRule(r, now)) opts.onChange(r);
           };
-          const rows = h(
-            "div",
-            { class: "todo-pop__rows", role: "menu" },
-            ...TODO_REPEATS.filter((r): r is Exclude<TodoRepeat, "none"> => r !== "none").map((r) => {
-              const row = popRow({ mark: icons.repeat(), label: TODO_REPEAT_LABEL[r], hint: repeatHint(r, due), on: r === now, run: () => pick(r) });
-              if (r === now) row.dataset.autofocus = "";
-              return row;
-            }),
-            now !== "none" ? h("div", { class: "menu__sep" }) : null,
-            now !== "none" ? popRow({ mark: icons.close(), label: "Stop repeating", run: () => pick("none") }) : null,
-            h("p", { class: "todo-pop__empty" }, due ? "Tick it off and the next one is added, due on the next date." : "Tick it off and the next one is added, counting from that day.")
-          );
-          if (!rows.querySelector("[data-autofocus]")) rows.querySelector(".todo-pop__row")?.setAttribute("data-autofocus", "");
-          arrowRows(rows);
-          return rows;
+          const box = h("div", { class: "todo-pop__repeat" });
+          const showMenu = () => {
+            const custom = now.repeat !== "none" && !isPlainRule(now);
+            const rows = h(
+              "div",
+              { class: "todo-pop__rows", role: "menu" },
+              ...PLAIN.map((r) => {
+                const rule = { ...NO_REPEAT, repeat: r };
+                const on = sameRule(rule, now);
+                const row = popRow({ mark: null, label: TODO_REPEAT_LABEL[r], hint: repeatHint(rule, due), on, run: () => pick(rule) });
+                if (on) row.dataset.autofocus = "";
+                return row;
+              }),
+              (() => {
+                const row = popRow({ mark: null, label: "Custom…", hint: custom ? shortRepeat(now) : undefined, on: custom, run: showEditor });
+                row.setAttribute("aria-haspopup", "dialog");
+                if (custom) row.dataset.autofocus = "";
+                return row;
+              })(),
+              now.repeat !== "none" ? h("div", { class: "menu__sep" }) : null,
+              now.repeat !== "none" ? popRow({ mark: icons.close(), label: "Stop repeating", run: () => pick(NO_REPEAT) }) : null,
+              h("p", { class: "todo-pop__note" }, due ? "Tick it off and Athena adds the next one." : "Tick it off and Athena adds the next one, dated from the day you tick it off.")
+            );
+            if (!rows.querySelector("[data-autofocus]")) rows.querySelector(".todo-pop__row")?.setAttribute("data-autofocus", "");
+            arrowRows(rows);
+            swap(rows);
+          };
+          const showEditor = () =>
+            swap(
+              repeatEditor({
+                start: now.repeat === "none" ? { ...NO_REPEAT, repeat: "weekly" } : now,
+                due,
+                back: showMenu,
+                save: (r) => pick(r),
+              })
+            );
+          const swap = (inner: HTMLElement) => {
+            box.replaceChildren(inner);
+            const pop = box.closest<HTMLElement>(".todo-pop");
+            if (!pop) return;
+            place(pop, btn, 288);
+            requestAnimationFrame(() => inner.querySelector<HTMLElement>("[data-autofocus]")?.focus({ preventScroll: true }));
+          };
+          showMenu();
+          return box;
         },
         { label: "Repeat", width: 288 }
       );
     },
   });
+}
+
+/**
+ * The custom repeat: every how many days, weeks, months or years; for weeks, which days; for months, the
+ * due date's day or the last day. The rule reads back in words with the date after the due date, and
+ * nothing changes until Save.
+ */
+function repeatEditor(opts: { start: RepeatRule; due: string | null; back: () => void; save: (r: RepeatRule) => void }): HTMLElement {
+  const { due } = opts;
+  const dueDay: Weekday | null = due ? WEEKDAYS[(utc(due).getUTCDay() + 6) % 7] : null;
+  let unit = (opts.start.repeat === "weekdays" ? "weekly" : opts.start.repeat) as keyof typeof REPEAT_UNIT;
+  let every = opts.start.repeat === "weekdays" ? 1 : opts.start.every;
+  // Weekdays opens as weekly on Monday to Friday; a plain weekly one shows its due date's day.
+  let days: Weekday[] = opts.start.repeat === "weekdays" ? WEEKDAYS.slice(0, 5) : (opts.start.days ?? (dueDay ? [dueDay] : []));
+  let lastDay = opts.start.last_day;
+
+  /** The rule as set. Weekly on just the due date's day is plain weekly. */
+  const rule = (): RepeatRule =>
+    tidyRule({ repeat: unit, every, days: unit === "weekly" && days.length && !(days.length === 1 && days[0] === dueDay) ? days : null, last_day: unit === "monthly" && lastDay });
+
+  const count = h("output", { class: "rpt__count", "aria-live": "polite" });
+  const stepBtn = (dir: -1 | 1) => {
+    const b = h("button", { class: "icon-btn icon-btn--sm icon-btn--ghost", type: "button", "aria-label": dir < 0 ? "One fewer" : "One more" }, dir < 0 ? icons.minus() : icons.plus()) as HTMLButtonElement;
+    b.addEventListener("click", () => {
+      every = Math.min(MAX_EVERY, Math.max(1, every + dir));
+      paint();
+    });
+    return b;
+  };
+  const fewer = stepBtn(-1);
+  const more = stepBtn(1);
+
+  const units = (Object.keys(REPEAT_UNIT) as Array<keyof typeof REPEAT_UNIT>).map((u) => {
+    const b = h("button", { class: "seg__item", type: "button", role: "radio", "data-unit": u }) as HTMLButtonElement;
+    b.addEventListener("click", () => {
+      unit = u;
+      paint();
+    });
+    return b;
+  });
+  const unitRow = h("div", { class: "seg rpt__units", role: "radiogroup", "aria-label": "Repeat in" }, ...units);
+  unitRow.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    const at = units.findIndex((b) => b.dataset.unit === unit);
+    const next = units[(at + (e.key === "ArrowRight" ? 1 : units.length - 1)) % units.length];
+    next.click();
+    next.focus();
+  });
+
+  const dayBtns = WEEKDAYS.map((d, i) => {
+    const b = h("button", { class: "tcal__day rpt__day", type: "button", "aria-label": WEEKDAY_LONG[d] }, NARROW_DAY().format(utc(addDays(MONDAY, i)))) as HTMLButtonElement;
+    b.addEventListener("click", () => {
+      days = days.includes(d) ? days.filter((x) => x !== d) : WEEKDAYS.filter((x) => x === d || days.includes(x));
+      paint();
+    });
+    return b;
+  });
+  const dayRow = h("div", { class: "rpt__section" }, h("p", { class: "todo-pop__label", id: "rpt-on" }, "On"), h("div", { class: "rpt__days", role: "group", "aria-labelledby": "rpt-on" }, ...dayBtns));
+
+  const monthChoice = (last: boolean) => {
+    const b = popRow({ mark: null, label: "", run: () => ((lastDay = last), paint()) });
+    b.setAttribute("role", "radio");
+    // Two choices, no marks: the words line up with the rest of the panel.
+    b.querySelector(".todo-pop__blank")?.remove();
+    return b;
+  };
+  const onDate = monthChoice(false);
+  const onLast = monthChoice(true);
+  const monthRow = h("div", { class: "rpt__section" }, h("div", { class: "todo-pop__rows", role: "radiogroup", "aria-label": "Which day of the month" }, onDate, onLast));
+
+  const words = h("p", { class: "rpt__words" });
+  const then = h("p", { class: "rpt__then" });
+  const save = h("button", { class: "btn btn--primary btn--sm", type: "button" }, "Save") as HTMLButtonElement;
+  save.addEventListener("click", () => opts.save(rule()));
+  const back = h("button", { class: "icon-btn icon-btn--sm icon-btn--ghost", type: "button", "aria-label": "Back to the repeat menu" }, icons.back());
+  back.addEventListener("click", opts.back);
+
+  function paint() {
+    const [one, many] = REPEAT_UNIT[unit];
+    count.textContent = String(every);
+    fewer.disabled = every <= 1;
+    more.disabled = every >= MAX_EVERY;
+    units.forEach((b) => {
+      const u = b.dataset.unit as keyof typeof REPEAT_UNIT;
+      b.textContent = (every === 1 ? REPEAT_UNIT[u][0] : REPEAT_UNIT[u][1]).replace(/^./, (c) => c.toUpperCase());
+      b.setAttribute("aria-checked", String(u === unit));
+      b.tabIndex = u === unit ? 0 : -1;
+    });
+    count.setAttribute("aria-label", `Every ${every} ${every === 1 ? one : many}`);
+    dayRow.hidden = unit !== "weekly";
+    dayBtns.forEach((b, i) => b.setAttribute("aria-pressed", String(days.includes(WEEKDAYS[i]))));
+    monthRow.hidden = unit !== "monthly";
+    paintChoice(onDate, due ? `On day ${Number(due.slice(8, 10))}` : "On the same date", !lastDay);
+    paintChoice(onLast, "On the last day", lastDay);
+    const r = rule();
+    words.textContent = describeRepeat(r);
+    then.textContent = repeatHint(r, due) ?? "Counted from the day you tick it off";
+  }
+  function paintChoice(b: HTMLElement, label: string, on: boolean) {
+    b.querySelector(".menu__label")!.textContent = label;
+    b.setAttribute("aria-checked", String(on));
+    b.querySelector("svg")?.remove();
+    if (on) b.append(icons.check());
+  }
+  paint();
+  units.find((b) => b.dataset.unit === unit)?.setAttribute("data-autofocus", "");
+
+  return h(
+    "div",
+    { class: "rpt" },
+    h("div", { class: "rpt__bar" }, back, h("p", { class: "rpt__title" }, "Custom repeat")),
+    h("div", { class: "rpt__every" }, h("span", { class: "rpt__every-label", id: "rpt-every" }, "Every"), h("span", { class: "checkin-set__stepper rpt__stepper", role: "group", "aria-labelledby": "rpt-every" }, fewer, count, more)),
+    unitRow,
+    dayRow,
+    monthRow,
+    h("div", { class: "rpt__foot" }, h("div", { class: "rpt__summary" }, words, then), save)
+  );
 }
 
 // ---------- person ----------

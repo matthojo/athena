@@ -27,7 +27,7 @@ import { patternsBlock } from "../components/patterns-block";
 import { loadWeekReview, type MissingPart } from "../db/week-review";
 import { avg, buildModel, heldLine, heldWhen, moodName, reviewTitle, type AheadItem, type HabitRow, type HealthDay, type MoodSummary, type PersonSeen, type PlaceVisit, type ShelfItem, type WeekModel } from "../lib/week-review";
 import { num } from "../lib/week-headline";
-import { dueLabel } from "../components/loop-row";
+import { doneWords, dueLabel } from "../components/loop-row";
 import { openCommitmentSheet } from "../components/commitment-sheet";
 import { setCommitmentStatus } from "../db/memory";
 import { showToast } from "../components/toast";
@@ -431,7 +431,7 @@ function openRow(o: OpenItem, today: string): HTMLElement {
         try {
           await setCommitmentStatus(o.commitment, "done");
           set("gone");
-          showToast(`Done: ${o.title}`, {
+          showToast(doneWords({ ...o.commitment, title: o.title }), {
             icon: "check",
             action: {
               label: "Undo",

@@ -11,7 +11,7 @@ import type { ConnectorOAuthSettings } from "#lib/connector-presets";
 import type { FieldValue } from "#lib/custom-field-rules";
 import type { MailRules } from "#lib/mail-rules";
 import type { TodoLink, TodoPriority, TodoStep } from "#lib/todo-details";
-import type { TodoRepeat } from "#lib/todo-repeat";
+import type { TodoRepeat, Weekday } from "#lib/todo-repeat";
 import type { MessageChannel } from "#lib/capabilities/chat";
 
 export type NoteType = "note" | "daily" | "project" | "area" | "capture";
@@ -320,6 +320,12 @@ export interface Commitment extends Provenance {
   priority?: TodoPriority;
   /** How often it comes back (lib/todo-repeat.ts); 'none' (or missing, on copies cached before 0110) for once. */
   repeat?: TodoRepeat;
+  /** Every how many days, weeks, months or years. */
+  repeat_every?: number;
+  /** A weekly one's days of the week; null for its due date's own day. */
+  repeat_days?: Weekday[] | null;
+  /** A monthly one falls on the last day of the month. */
+  repeat_last_day?: boolean;
   /** The day of the month a monthly or yearly series keeps. */
   repeat_day?: number | null;
   /** The to-do this one follows on from in its series. */

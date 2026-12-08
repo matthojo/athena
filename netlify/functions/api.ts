@@ -804,8 +804,11 @@ function commitmentInput(body: Record<string, unknown>): CommitmentInput {
     ...(body.steps !== undefined ? { steps: body.steps } : {}),
     ...(body.links !== undefined ? { links: body.links } : {}),
     ...(body.priority !== undefined ? { priority: body.priority } : {}),
-    // How often it repeats (lib/todo-repeat.ts); null stops it.
+    // How often it repeats (lib/todo-repeat.ts); null stops it. Every how many, the days and the last day go with it.
     ...(body.repeat !== undefined ? { repeat: body.repeat } : {}),
+    ...(body.repeat_every !== undefined ? { repeat_every: body.repeat_every } : {}),
+    ...(body.repeat_days !== undefined ? { repeat_days: body.repeat_days } : {}),
+    ...(body.repeat_last_day !== undefined ? { repeat_last_day: body.repeat_last_day } : {}),
   };
 }
 

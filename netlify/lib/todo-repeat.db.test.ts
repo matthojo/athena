@@ -112,6 +112,31 @@ test("Repeating to-dos: ticked off adds the next, reopening takes it back", { sk
   await call("PATCH", `/commitments/${meter}`, { status: "done" });
   assert.deepEqual(await series(meter), []);
 
+  // ---- custom: every 2 weeks on Tue and Thu, carried to the next one ----
+  r = await call("POST", "/commitments", { title: "Run club", due_on: today, repeat: "weekly", repeat_every: 2, repeat_days: ["thu", "tue"] });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  assert.deepEqual([r.body.repeat, r.body.repeat_every, r.body.repeat_days, r.body.repeat_last_day], ["weekly", 2, ["tue", "thu"], false]);
+  const run = r.body;
+  await call("PATCH", `/commitments/${run.id}`, { status: "done" });
+  r = await call("GET", `/commitments/${(await series(run.id))[0]}`);
+  assert.deepEqual([r.body.repeat_every, r.body.repeat_days], [2, ["tue", "thu"]]);
+  const { nextDueOn, ruleOf } = await import("#lib/todo-repeat");
+  assert.equal(r.body.due_on, nextDueOn({ due: today, rule: ruleOf(run), today }));
+
+  // ---- the last day of the month; a new repeat starts plain; parts alone are refused ----
+  r = await call("POST", "/commitments", { title: "Pay the rent", repeat: "monthly", repeat_last_day: true });
+  const rent = r.body;
+  assert.equal(rent.repeat_last_day, true);
+  await call("PATCH", `/commitments/${rent.id}`, { status: "done" });
+  r = await call("GET", `/commitments/${(await series(rent.id))[0]}`);
+  assert.equal(r.body.due_on, nextDueOn({ due: null, rule: ruleOf(rent), today }));
+  assert.equal(Number(r.body.due_on.slice(8, 10)), new Date(Date.UTC(Number(r.body.due_on.slice(0, 4)), Number(r.body.due_on.slice(5, 7)), 0)).getUTCDate());
+  r = await call("PATCH", `/commitments/${run.id}`, { repeat: "monthly" });
+  assert.deepEqual([r.body.repeat, r.body.repeat_every, r.body.repeat_days], ["monthly", 1, null]);
+  assert.equal((await call("PATCH", `/commitments/${run.id}`, { repeat_every: 3 })).status, 400);
+  assert.equal((await call("POST", "/commitments", { title: "Bad", repeat: "weekly", repeat_days: ["someday"] })).status, 400);
+  assert.equal((await call("POST", "/commitments", { title: "Bad", repeat: "daily", repeat_every: 120 })).status, 400);
+
   // ---- a decision never repeats; a bad repeat is refused ----
   r = await call("POST", "/commitments", { title: "Go with the blue paint", kind: "decision", repeat: "weekly" });
   assert.equal(r.body.repeat, "none");
@@ -140,6 +165,18 @@ test("Repeating to-dos from Ask's tools", { skip: !url && "set ATHENA_TEST_DB_UR
   r = await ask("change_todo", { id, repeat: "weekly" });
   assert.equal((await getCommitment(id))!.repeat, "weekly");
   assert.match(r.changes[0].detail, /Every week/);
+
+  // Every other week on Tuesdays, then the interval alone: the day stays.
+  r = await ask("change_todo", { id, repeat_every: 2, repeat_days: ["tue"] });
+  assert.match(r.changes[0].detail, /Every 2 weeks on Tue/);
+  r = await ask("change_todo", { id, repeat_every: 3 });
+  assert.match(r.changes[0].detail, /Every 3 weeks on Tue/);
+  await applyUndo(r.changes[0].undo);
+  assert.equal((await getCommitment(id))!.repeat_every, 2);
+  const listed = JSON.parse((await ask("find_todos", { query: "window" })).result);
+  assert.deepEqual([listed[0].repeat_every, listed[0].repeat_days], [2, ["tue"]]);
+  r = await ask("add_todo", { title: "Check the smoke alarms", kind: "todo", repeat: "monthly", repeat_every: 6 });
+  assert.match(r.changes[0].detail, /Every 6 months/);
 
   r = await ask("complete_todo", { id });
   assert.match(r.changes[0].detail, /Ticked off · next one due/);

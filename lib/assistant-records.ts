@@ -18,7 +18,7 @@
  */
 import { listContexts } from "./todo-contexts";
 import { askLinks, modelLinks, MAX_LINKS, MAX_STEPS, newItemId, PRIORITY_NAMES, priorityOfName, STEPS_RULE_SHORT, todoExtras, type TodoLink, type TodoPriority, type TodoStep } from "./todo-details";
-import { TODO_REPEAT_LABEL, TODO_REPEATS, type TodoRepeat } from "./todo-repeat";
+import { describeRepeat, MAX_EVERY, ruleOf, sameRule, TODO_REPEATS, tidyRule, WEEKDAYS, type TodoRepeat, type Weekday } from "./todo-repeat";
 import { contextByName, contextsOf } from "./todo-context";
 import { z } from "zod";
 import type { Anthropic } from "./ai";
@@ -264,7 +264,10 @@ export const RECORD_TOOLS: Anthropic.Tool[] = [
       area: str('One of the owner\'s areas, by name (Work, Health…). "" to leave it.'),
       where: str('One of the owner\'s where/how contexts, by name (Phone, Errands…). "" to leave it.'),
       priority: { type: "string", enum: ["", ...PRIORITY_NAMES], description: "\"\" to leave it." },
-      repeat: { type: "string", enum: ["", ...TODO_REPEATS], description: "How often it comes back; ticking it off adds the next one. none stops it. \"\" to leave it." },
+      repeat: { type: "string", enum: ["", ...TODO_REPEATS], description: "How often it comes back. Ticking it off adds the next one. \"none\" stops it, and \"\" leaves it. A new one starts plain: send the parts below with it." },
+      repeat_every: { type: "integer", minimum: 0, maximum: MAX_EVERY, description: "Every how many days, weeks, months or years. 0 to leave it." },
+      repeat_days: { type: "array", items: { type: "string", enum: [...WEEKDAYS] }, description: "A weekly one's days. [] to leave them." },
+      repeat_last_day: { type: "string", enum: ["", "yes", "no"], description: "A monthly one on the last day of the month. \"\" to leave it." },
       add_steps: { type: "array", items: { type: "string" }, description: "New steps, in order, added after the others. [] for none." },
       done_steps: { type: "array", items: { type: "string" }, description: "Step ids to tick. [] for none." },
       open_steps: { type: "array", items: { type: "string" }, description: "Step ids to untick. [] for none." },
@@ -380,6 +383,9 @@ const inputs = {
     where: z.string().max(40).default(""),
     priority: z.enum(["", ...PRIORITY_NAMES]).default(""),
     repeat: z.enum(["", ...TODO_REPEATS] as ["", ...TodoRepeat[]]).default(""),
+    repeat_every: z.number().int().min(0).max(MAX_EVERY).default(0),
+    repeat_days: z.array(z.enum(WEEKDAYS as [Weekday, ...Weekday[]])).max(7).default([]),
+    repeat_last_day: z.enum(["", "yes", "no"]).default(""),
     add_steps: z.array(z.string().max(300)).max(MAX_STEPS).default([]),
     done_steps: z.array(z.string().max(60)).max(MAX_STEPS).default([]),
     open_steps: z.array(z.string().max(60)).max(MAX_STEPS).default([]),
@@ -1023,6 +1029,9 @@ async function changeTodo(raw: unknown, ctx: RecordContext): Promise<string> {
     links?: TodoLink[];
     priority?: TodoPriority;
     repeat?: TodoRepeat;
+    repeat_every?: number;
+    repeat_days?: Weekday[] | null;
+    repeat_last_day?: boolean;
   } = {};
   if (input.title.trim() && input.title.trim() !== c.title) patch.title = input.title.trim();
   if (input.type && input.type !== c.kind) patch.kind = input.type;
@@ -1066,7 +1075,18 @@ async function changeTodo(raw: unknown, ctx: RecordContext): Promise<string> {
     }
   }
   if (input.priority && priorityOfName(input.priority) !== c.priority) patch.priority = priorityOfName(input.priority);
-  if (input.repeat && input.repeat !== c.repeat) patch.repeat = input.repeat;
+  // The repeat is written whole. A new repeat starts plain; the parts given on their own change only themselves.
+  const was = ruleOf(c);
+  if (input.repeat || input.repeat_every || input.repeat_days.length || input.repeat_last_day) {
+    const fresh = !!input.repeat && input.repeat !== was.repeat;
+    const rule = tidyRule({
+      repeat: input.repeat || was.repeat,
+      every: input.repeat_every || (fresh ? 1 : was.every),
+      days: input.repeat_days.length ? input.repeat_days : fresh ? null : was.days,
+      last_day: input.repeat_last_day ? input.repeat_last_day === "yes" : fresh ? false : was.last_day,
+    });
+    if (!sameRule(rule, was)) Object.assign(patch, { repeat: rule.repeat, repeat_every: rule.every, repeat_days: rule.days, repeat_last_day: rule.last_day });
+  }
   // Steps: cleared, then ticked, unticked and removed by id, then new ones added at the end.
   const stepWords: string[] = [];
   if (clear.has("steps") || input.add_steps.length || input.done_steps.length || input.open_steps.length || input.remove_steps.length) {
@@ -1119,7 +1139,7 @@ async function changeTodo(raw: unknown, ctx: RecordContext): Promise<string> {
   if (patch.area_id !== undefined) parts.push(patch.area_id ? `Area: ${contextNames.area}` : "No area");
   if (patch.where_id !== undefined) parts.push(patch.where_id ? `Where: ${contextNames.where}` : "Where cleared");
   if (patch.priority !== undefined) parts.push(patch.priority ? todoExtras({ priority: patch.priority })[0] : "No priority");
-  if (patch.repeat !== undefined) parts.push(TODO_REPEAT_LABEL[patch.repeat]);
+  if (patch.repeat !== undefined) parts.push(describeRepeat(ruleOf(saved)));
   parts.push(...stepWords);
   if (patch.links !== undefined) parts.push(linksAdded ? `${linksAdded} ${linksAdded === 1 ? "link" : "links"} added` : "Links cleared");
   return ctx.record({
@@ -1144,7 +1164,7 @@ async function changeTodo(raw: unknown, ctx: RecordContext): Promise<string> {
       ...(patch.steps !== undefined ? { steps: c.steps } : {}),
       ...(patch.links !== undefined ? { links: c.links } : {}),
       ...(patch.priority !== undefined ? { priority: c.priority } : {}),
-      ...(patch.repeat !== undefined ? { repeat: c.repeat } : {}),
+      ...(patch.repeat !== undefined ? { repeat: c.repeat, repeat_every: c.repeat_every, repeat_days: c.repeat_days, repeat_last_day: c.repeat_last_day } : {}),
     },
   });
 }
@@ -1480,6 +1500,9 @@ const RECORD_UNDO = z.discriminatedUnion("op", [
     links: z.array(z.object({ id: z.string(), url: z.string(), title: z.string() })).max(MAX_LINKS).optional(),
     priority: z.number().int().min(0).max(3).optional(),
     repeat: z.enum(TODO_REPEATS as [TodoRepeat, ...TodoRepeat[]]).optional(),
+    repeat_every: z.number().int().min(1).max(MAX_EVERY).optional(),
+    repeat_days: z.array(z.enum(WEEKDAYS as [Weekday, ...Weekday[]])).max(7).nullable().optional(),
+    repeat_last_day: z.boolean().optional(),
   }),
   z.object({
     op: z.literal("restore_reminder"),

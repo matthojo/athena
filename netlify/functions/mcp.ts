@@ -15,7 +15,7 @@ import { NOTE_BLOCKS_SYNTAX } from "#lib/callouts";
 import { folderCounts, folderFromWords, listFolders, notesInFolder } from "#lib/note-folders";
 import { folderPath } from "#lib/note-folder-rules";
 import { cleanLinks, modelLinks, STEPS_RULE_SHORT, TodoDetailsError } from "#lib/todo-details";
-import { TODO_REPEATS, type TodoRepeat } from "#lib/todo-repeat";
+import { MAX_EVERY, TODO_REPEATS, WEEKDAYS, type TodoRepeat, type Weekday } from "#lib/todo-repeat";
 import { noteAdded } from "#lib/note-events";
 // Plugs flows into the owner's own events, so a tagged note or a save starts its flows at once (lib/flow-engine.ts).
 import "#lib/flow-engine";
@@ -574,6 +574,7 @@ function buildServer(): McpServer {
       "'todo' (something the owner must do), 'i_owe' (the owner promised someone), 'waiting_on' (someone promised the owner), " +
       "'decision' (a decision made, recorded as done; put the rationale in notes). Set status 'done' or 'dropped' to close a loop. " +
       "A to-do can carry steps (a checklist), links (web pages, or athena://<kind>/<id> for things in Athena), a priority and a repeat. " +
+      "A repeat can be every few days, weeks, months or years, on chosen days of the week, or on the last day of the month. " +
       "Ticking off a repeating to-do adds the next one, due on the next date in its series. " +
       "steps and links each replace the whole list: to change one step, pass the list back with that step changed, keeping each step's id. " +
       EXTRACTION_RULES,
@@ -598,7 +599,10 @@ function buildServer(): McpServer {
         .optional()
         .describe("Pages and things in Athena it needs, replacing the existing list: https addresses, or athena://person/<id> and the like"),
       priority: z.number().int().min(0).max(3).optional().describe("0 none (default), 1 low, 2 medium, 3 high. Only when the source says how urgent it is"),
-      repeat: z.enum(TODO_REPEATS as [TodoRepeat, ...TodoRepeat[]]).optional().describe("How often it comes back: 'none' (default, or to stop it), 'daily', 'weekdays', 'weekly', 'monthly', 'yearly'. Only when the owner or the source says it recurs"),
+      repeat: z.enum(TODO_REPEATS as [TodoRepeat, ...TodoRepeat[]]).optional().describe("How often it comes back: 'none' (default, or to stop it), 'daily', 'weekdays', 'weekly', 'monthly', 'yearly'. Only when the owner or the source says it recurs. Send the three below with it; any left out go back to their defaults"),
+      repeat_every: z.number().int().min(1).max(MAX_EVERY).optional().describe("Every how many days, weeks, months or years: 2 with 'weekly' is every other week, 3 with 'monthly' is every quarter. Defaults to 1"),
+      repeat_days: z.array(z.enum(WEEKDAYS as [Weekday, ...Weekday[]])).max(7).optional().describe("With 'weekly': the days it falls on, such as ['tue', 'thu']. Leave out for the due date's own day"),
+      repeat_last_day: z.boolean().optional().describe("With 'monthly': it falls on the last day of the month"),
       ...provenanceSchema,
     },
     safe(async ({ area, where, links: given, ...args }) => {
