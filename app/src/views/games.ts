@@ -31,7 +31,7 @@ import { openSheet } from "../components/sheet";
 import { openAsk } from "../lib/open-ask";
 import { dayHref } from "../lib/day-link";
 import { loadGame, loadGames, type GameDetail, type GamesData, type GamesDay, type GameStat, type GamesPoint, type PlatformStat } from "../db/games";
-import { bucketLabel, DEFAULT_PERIOD, duration, spokenDuration } from "#lib/games";
+import { bucketLabel, DEFAULT_PERIOD, duration, historyNote, spokenDuration } from "#lib/games";
 import { monthWord } from "#lib/music";
 import type { ViewId } from "../components/nav";
 import { locale as ownerLocale } from "#lib/region";
@@ -104,7 +104,10 @@ function changeChip(g: GamesData): HTMLElement | null {
   const same = p < 3;
   const up = prev.change > 0;
   const words = same ? `About the same as ${prev.label}` : `${p}% ${up ? "more" : "less"} than ${prev.label}`;
-  return h("span", { class: `ga-chip${same ? " is-same" : ""}`, "aria-label": words, title: words }, h("span", { "aria-hidden": "true" }, same ? "≈" : up ? "↑" : "↓"), h("span", { "aria-hidden": "true" }, same ? prev.label.replace(/^./, (c) => c.toUpperCase()) : `${p}% on ${prev.label}`));
+  const chip = h("span", { class: `ga-chip${same ? " is-same" : ""}`, "aria-label": words, title: words }, h("span", { "aria-hidden": "true" }, same ? "≈" : up ? "↑" : "↓"), h("span", { "aria-hidden": "true" }, same ? prev.label.replace(/^./, (c) => c.toUpperCase()) : `${p}% on ${prev.label}`));
+  // The history starts partway through the span before: the figure stands, and says so beside it.
+  if (!prev.history_from) return chip;
+  return h("span", { class: "ga-compare" }, chip, h("span", { class: "ga-compare__note" }, historyNote(prev.history_from)));
 }
 
 /** The big figure: "12h 40m" with the units small, or days played when nothing has a time. */
@@ -434,6 +437,22 @@ function openGameSheet(title: string, today: string): void {
   );
 }
 
+// ---------- Opening a game from elsewhere ----------
+
+/** A game Ask cited, waiting for the page to load; and the mounted page's own way to open one. */
+let pendingGame: string | null = null;
+let openOnPage: ((title: string) => void) | null = null;
+
+/** The Games page with this game's sheet open on it (an Ask source, components/ask-answer.ts through lib/open-item.ts). */
+export function showGame(title: string): void {
+  if (openOnPage && location.hash === "#/games") {
+    openOnPage(title);
+    return;
+  }
+  pendingGame = title;
+  location.hash = "#/games";
+}
+
 // ---------- The page ----------
 
 function emptyState(): HTMLElement {
@@ -449,7 +468,7 @@ function emptyState(): HTMLElement {
 
 function quietState(g: GamesData): HTMLElement {
   const word = g.period.kind === "week" ? "this week" : g.period.kind === "month" ? "this month" : g.period.kind === "past" ? `in ${g.period.label}` : "this year";
-  return h("div", { class: "life-empty ga-empty ga-quiet" }, h("span", { class: "ga-empty__icon" }, ico(icons.game, "ga-ico ga-ico--lg")), h("p", { class: "life-empty__title" }, `Nothing played ${word}`), h("p", { class: "life-empty__text" }, g.previous?.minutes ? `${g.period.kind === "past" ? `In ${g.previous.label} you played ${duration(g.previous.minutes)}` : `${g.period.kind === "month" ? `By this day in ${g.previous.label}` : `By ${g.previous.label === "last week" ? "this point last week" : g.previous.label}`}, you'd played ${duration(g.previous.minutes)}`}. Try a longer period to see more.` : "Try a longer period to see more."));
+  return h("div", { class: "life-empty ga-empty ga-quiet" }, h("span", { class: "ga-empty__icon" }, ico(icons.game, "ga-ico ga-ico--lg")), h("p", { class: "life-empty__title" }, `Nothing played ${word}`), h("p", { class: "life-empty__text" }, g.previous?.minutes ? `${g.period.kind === "past" ? `In ${g.previous.label} you played ${duration(g.previous.minutes)}` : `${g.period.kind === "month" ? `By this day in ${g.previous.label}` : `By ${g.previous.label === "last week" ? "this point last week" : g.previous.label}`}, you'd played ${duration(g.previous.minutes)}`}.${g.previous.history_from ? ` ${historyNote(g.previous.history_from)}.` : ""} Try a longer period to see more.` : "Try a longer period to see more."));
 }
 
 function skeleton(): HTMLElement {
@@ -493,6 +512,12 @@ export function renderGames(ctx: { go: (view: ViewId) => void }): { el: HTMLElem
       return;
     }
     const open = (title: string) => openGameSheet(title, g.today);
+    openOnPage = open;
+    if (pendingGame) {
+      const t = pendingGame;
+      pendingGame = null;
+      open(t);
+    }
     const some = (xs: Array<HTMLElement | null>) => xs.filter((x): x is HTMLElement => !!x);
     if (!g.days) body.replaceChildren(h("div", { class: "ga-grid" }, hero(g), quietState(g)));
     // Two stacks on a wide screen (other games on the left, platforms and days on the right); one column on a phone, in reading order.
@@ -536,6 +561,7 @@ export function renderGames(ctx: { go: (view: ViewId) => void }): { el: HTMLElem
     el,
     destroy: () => {
       dead = true;
+      openOnPage = null;
     },
   };
 }

@@ -117,8 +117,12 @@ export interface GamesData {
   per_day: number;
   /** Minutes in an average week of the period (null for a week). */
   per_week: number | null;
-  /** The same span before (last week to the same weekday, last month to the same day, last year to the same date, the year before an earlier year). None for all time, or when the history starts partway through that span. */
-  previous?: { label: string; minutes: number; days: number; change: number | null };
+  /**
+   * The same span before (last week to the same weekday, last month to the same day, last year to the same date, the
+   * year before an earlier year). None for all time. `history_from` is the first day played, when the history starts
+   * after that span begins (a source connected last spring): the figure stands, with historyNote beside it.
+   */
+  previous?: { label: string; minutes: number; days: number; change: number | null; history_from?: string };
   top_games: GameStat[];
   platforms: PlatformStat[];
   timeline: GamesTimeline;
@@ -208,6 +212,25 @@ export function previousSpan(p: GamesPeriod): { from: string; to: string; label:
 }
 
 // ---------- Words ----------
+
+/**
+ * One game as Ask cites it (games:game:<title>, lib/ask-tools.ts): its title, encoded so the ref is one plain token.
+ * The app opens it as that game's sheet on the Games page.
+ */
+export const gameRefId = (title: string): string => `game:${encodeURIComponent(title.trim())}`;
+/** The title in a gameRefId; null when it isn't one. */
+export function gameOfRefId(id: string): string | null {
+  const m = /^game:(.+)$/i.exec(id);
+  if (!m) return null;
+  try {
+    return decodeURIComponent(m[1]).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Said beside a comparison whose span starts before the history does: "Your games history starts in June 2024". */
+export const historyNote = (first: string): string => `Your games history starts in ${monthWord(first)} ${first.slice(0, 4)}`;
 
 const n = (v: number) => v.toLocaleString(ownerLocale());
 
@@ -379,9 +402,7 @@ export function buildGames(all: GameRow[], periodId: string | null | undefined, 
   const here = rows.filter((r) => inSpan(r.date, period.from, period.to));
   const seen = firstLast(rows);
   const firstEver = rows.reduce<string | null>((m, r) => (!m || r.date < m ? r.date : m), null);
-  // Only a like-for-like span: none when the history starts partway through it (a source connected last spring).
-  const span = previousSpan(period);
-  const prev = span && firstEver && firstEver <= span.from ? span : null;
+  const prev = previousSpan(period);
 
   const games = accumulate(here, nameOf);
   const ranked = [...games.entries()].map(([k, g]) => ({ k, g, minutes: g.minutes, days: g.days.size, title: g.title })).sort(byTime);
@@ -409,7 +430,7 @@ export function buildGames(all: GameRow[], periodId: string | null | undefined, 
     untimed_games: [...games.values()].filter((g) => !g.timed).length,
     per_day: timedDays ? minutes / timedDays : 0,
     per_week: weeks === null ? null : minutes / weeks,
-    ...(prev ? { previous: { label: prev.label, minutes: beforeMinutes, days: new Set(before.map((r) => r.date)).size, change: change(minutes, beforeMinutes) } } : {}),
+    ...(prev ? { previous: { label: prev.label, minutes: beforeMinutes, days: new Set(before.map((r) => r.date)).size, change: change(minutes, beforeMinutes), ...(firstEver && firstEver > prev.from ? { history_from: firstEver } : {}) } } : {}),
     top_games: ranked.slice(0, TOP_GAMES).map(({ k, g }) => ({
       title: g.title,
       minutes: g.minutes,

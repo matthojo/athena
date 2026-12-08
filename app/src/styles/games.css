@@ -154,6 +154,22 @@
   color: var(--ink-2);
 }
 
+/* The chip and, when the history starts partway through the span before, a plain note beside it. */
+.ga-compare {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: center;
+  gap: var(--space-3xs) var(--space-xs);
+}
+
+.ga-compare__note {
+  color: var(--ink-3);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-regular);
+  letter-spacing: 0;
+}
+
 /* ---------- The most played ---------- */
 
 .ga-feature {
@@ -636,6 +652,8 @@
 
 .ga-sheet__art {
   width: 100%;
+  /* On a wide sheet the cover stays a header, so the figures stay in view. */
+  max-width: 480px;
   border-radius: var(--radius-md);
   box-shadow: 0 0 0 1px var(--line), 0 14px 28px -18px var(--mu-sheet-art-shadow);
 }

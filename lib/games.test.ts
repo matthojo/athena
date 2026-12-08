@@ -3,7 +3,7 @@
 // span before, platforms from the source's name, the timeline and its takeaway, one game's sheet.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildGames, duration, gameDetail, platformName, previousSpan, resolvePeriod, spokenDuration, type GameRow } from "./games";
+import { buildGames, duration, gameDetail, gameOfRefId, gameRefId, historyNote, platformName, previousSpan, resolvePeriod, spokenDuration, type GameRow } from "./games";
 
 const TODAY = "2026-12-09"; // a Wednesday
 const row = (date: string, title: string | null, minutes: number | null, source = "steam", art: GameRow["art"] = null): GameRow => ({ date, source, title, minutes, art });
@@ -39,9 +39,11 @@ test("an earlier year: the switch lists years with play, the whole year by month
   assert.equal(g.minutes, 165);
   assert.equal(g.days, 3);
   assert.equal(g.span_days, 365);
-  assert.equal(g.previous, undefined, "the history starts in June 2024: a part year isn't compared");
+  // The history starts in June 2024: the part year is still compared, and says where the history starts.
+  assert.deepEqual(g.previous, { label: "2024", minutes: 60, days: 1, change: 1.75, history_from: "2024-06-01" });
+  assert.equal(historyNote(g.previous!.history_from!), "Your games history starts in June 2024");
   const longer = buildGames([row("2023-11-01", "Harbour Lights", 5), ...rows], "2025", TODAY, { nameOf });
-  assert.deepEqual(longer.previous, { label: "2024", minutes: 60, days: 1, change: 1.75 });
+  assert.deepEqual(longer.previous, { label: "2024", minutes: 60, days: 1, change: 1.75 }, "a whole year before: no note");
   assert.equal(g.timeline.unit, "month");
   assert.equal(g.timeline.points.length, 12);
   assert.ok(g.timeline.points.every((p) => !p.ahead), "a finished year has nothing still to come");
@@ -149,7 +151,7 @@ test("nothing timed: counted by days, never as zero time", () => {
   assert.equal(g.minutes, 0);
   assert.equal(g.days, 2);
   assert.equal(g.per_day, 0);
-  assert.equal(g.previous, undefined, "the history starts this week: nothing like-for-like to compare");
+  assert.deepEqual(g.previous, { label: "last week", minutes: 0, days: 0, change: null, history_from: "2026-12-07" }, "the history starts this week: nothing before, and no change to give");
   assert.equal(g.timeline.takeaway, "You played on 2 days.");
 });
 
@@ -184,4 +186,16 @@ test("one game: its time over time, platforms, first and last day, the longest d
   // Inside one month, by day.
   assert.equal(gameDetail([row("2026-12-01", "Short", 20), row("2026-12-05", "Short", 40)], "Short", TODAY)!.unit, "day");
   assert.equal(gameDetail(rows, "Never", TODAY), null);
+});
+
+test("one game as Ask cites it: its title as one plain token, read back as it was", () => {
+  for (const t of ["Lumen Drift", "Ember & Ash", "Pokémon: Pearl", "Kettle Quest (2026)", "100% Orange"]) {
+    const id = gameRefId(t);
+    assert.match(`games:${id}`, /^games:game:[\w.!~*'()%-]+$/, t);
+    assert.equal(gameOfRefId(id), t);
+    assert.equal(gameOfRefId(id.toLowerCase()), t.toLowerCase(), "a lower-cased ref (as history keeps it) still reads");
+  }
+  assert.equal(gameOfRefId("month"), null);
+  assert.equal(gameOfRefId("game:"), null);
+  assert.equal(gameOfRefId("game:%E0%A4%A"), null, "a broken escape isn't a game");
 });

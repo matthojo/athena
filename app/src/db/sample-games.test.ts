@@ -21,6 +21,7 @@ test("every period has play, on several platforms, and a game with no time count
   assert.ok(year.periods.some((p) => p.id === "2025"));
   const past = await sampleGames("2025");
   assert.ok(past.period.kind === "past" && past.days > 0 && past.timeline.points.length === 12);
-  assert.equal(past.previous, undefined, "the sample starts partway through 2024: no part-year comparison");
+  assert.ok(past.previous && past.previous.minutes > 0, "compared with 2024, though the sample starts partway through it");
+  assert.match(past.previous.history_from ?? "", /^2024-12-/, "and says where the history starts");
   setSampleGamesToday(null);
 });
