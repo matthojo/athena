@@ -22,12 +22,32 @@ test("durations: minutes, hours and minutes, just hours past 100", () => {
   assert.equal(spokenDuration(1), "1 minute");
 });
 
-test("periods: this week from Monday, this month, this year, all time; anything else is this week", () => {
+test("periods: this week from Monday, this month, this year, an earlier year, all time; anything else is this month", () => {
   assert.deepEqual(resolvePeriod("week", TODAY), { id: "week", kind: "week", label: "This week", from: "2026-12-07", to: TODAY });
   assert.deepEqual(resolvePeriod("month", TODAY), { id: "month", kind: "month", label: "December 2026", from: "2026-12-01", to: TODAY });
   assert.deepEqual(resolvePeriod("year", TODAY), { id: "year", kind: "year", label: "2026", from: "2026-01-01", to: TODAY });
   assert.equal(resolvePeriod("all", TODAY).from, null);
-  for (const odd of ["2025", "quarter", "", null, undefined]) assert.equal(resolvePeriod(odd, TODAY).id, "week", String(odd));
+  assert.deepEqual(resolvePeriod("2025", TODAY), { id: "2025", kind: "past", label: "2025", from: "2025-01-01", to: "2025-12-31" });
+  for (const odd of ["2026", "2027", "1989", "quarter", "", null, undefined]) assert.equal(resolvePeriod(odd, TODAY).id, "month", String(odd));
+});
+
+test("an earlier year: the switch lists years with play, the whole year by month, against the year before", () => {
+  const rows = [row("2024-06-01", "Harbour Lights", 60), row("2025-03-02", "Harbour Lights", 90), row("2025-03-09", "Moss Garden", 30), row("2025-11-20", "Moss Garden", 45), row("2026-12-08", "Moss Garden", 20)];
+  const g = buildGames(rows, "2025", TODAY, { nameOf });
+  assert.deepEqual(g.periods.map((p) => p.id), ["week", "month", "year", "2025", "2024", "all"]);
+  assert.equal(g.period.kind, "past");
+  assert.equal(g.minutes, 165);
+  assert.equal(g.days, 3);
+  assert.equal(g.span_days, 365);
+  assert.deepEqual(g.previous, { label: "2024", minutes: 60, days: 1, change: 1.75 });
+  assert.equal(g.timeline.unit, "month");
+  assert.equal(g.timeline.points.length, 12);
+  assert.ok(g.timeline.points.every((p) => !p.ahead), "a finished year has nothing still to come");
+  assert.equal(g.timeline.takeaway, "March was your biggest month, at 2h.");
+  assert.equal(g.new_count, 1, "Moss Garden was new in 2025; Harbour Lights wasn't");
+  assert.deepEqual(previousSpan(g.period), { from: "2024-01-01", to: "2024-12-31", label: "2024" });
+  // Nothing before this year: no earlier years to pick.
+  assert.deepEqual(buildGames([row("2026-12-08", "Moss Garden", 20)], "month", TODAY).periods.map((p) => p.id), ["week", "month", "year", "all"]);
 });
 
 test("the span before: last week to the same weekday, last month to the same day, this point last year", () => {

@@ -35,9 +35,11 @@ export interface GameRow {
 export type NameOf = (source: string) => string;
 export const platformName: NameOf = (source) => entrySourceName(source) ?? (source.charAt(0).toUpperCase() + source.slice(1)).replace(/_/g, " ");
 
-export type GamesPeriodKind = "week" | "month" | "year" | "all";
+/** "past" is an earlier year, whole: its id is the year ("2025"). */
+export type GamesPeriodKind = "week" | "month" | "year" | "past" | "all";
 export interface GamesPeriod {
-  id: GamesPeriodKind;
+  /** week, month, year, all, or an earlier year ("2025"). */
+  id: string;
   kind: GamesPeriodKind;
   label: string;
   /** null for all time. */
@@ -97,7 +99,8 @@ export interface GamesDay {
 export interface GamesData {
   today: string;
   period: GamesPeriod;
-  periods: Array<{ id: GamesPeriodKind; label: string }>;
+  /** The switch: this week, this month, this year, earlier years with play (newest first), all time. */
+  periods: Array<{ id: string; label: string }>;
   /** Any game at all, in any period. False: no games source yet. */
   has_games: boolean;
   minutes: number;
@@ -172,20 +175,23 @@ function yearBefore(date: string): string {
 
 // ---------- Periods ----------
 
-const PERIODS: Array<{ id: GamesPeriodKind; label: string }> = [
-  { id: "week", label: "This week" },
-  { id: "month", label: "This month" },
-  { id: "year", label: "This year" },
-  { id: "all", label: "All time" },
-];
+/** The switch, with the earlier years that have play between this year and all time. */
+export function periodChoices(years: string[]): Array<{ id: string; label: string }> {
+  return [{ id: "week", label: "This week" }, { id: "month", label: "This month" }, { id: "year", label: "This year" }, ...years.map((y) => ({ id: y, label: y })), { id: "all", label: "All time" }];
+}
 
-/** A period id as asked for. Unknown ids fall back to this week. Weeks start on Monday. */
+const YEAR = /^\d{4}$/;
+/** The period a page opens on before the owner picks one. */
+export const DEFAULT_PERIOD = "month";
+
+/** A period id as asked for, checked against today. Unknown ids fall back to this month. Weeks start on Monday. */
 export function resolvePeriod(id: string | null | undefined, today: string): GamesPeriod {
   const y = today.slice(0, 4);
-  if (id === "month") return { id, kind: "month", label: `${monthWord(today)} ${y}`, from: `${today.slice(0, 7)}-01`, to: today };
+  if (id === "week") return { id, kind: "week", label: "This week", from: mondayOf(today), to: today };
   if (id === "year") return { id, kind: "year", label: y, from: `${y}-01-01`, to: today };
   if (id === "all") return { id, kind: "all", label: "All time", from: null, to: today };
-  return { id: "week", kind: "week", label: "This week", from: mondayOf(today), to: today };
+  if (id && YEAR.test(id) && id < y && id >= "1990") return { id, kind: "past", label: id, from: `${id}-01-01`, to: `${id}-12-31` };
+  return { id: "month", kind: "month", label: `${monthWord(today)} ${y}`, from: `${today.slice(0, 7)}-01`, to: today };
 }
 
 /** The span to compare against: the same days before. None for all time. */
@@ -196,7 +202,9 @@ export function previousSpan(p: GamesPeriod): { from: string; to: string; label:
     const from = monthBefore(p.from);
     return { from, to: monthBefore(p.to), label: monthWord(from) };
   }
-  return { from: yearBefore(p.from), to: yearBefore(p.to), label: "this point last year" };
+  if (p.kind === "year") return { from: yearBefore(p.from), to: yearBefore(p.to), label: "this point last year" };
+  const y = String(Number(p.from.slice(0, 4)) - 1);
+  return { from: `${y}-01-01`, to: `${y}-12-31`, label: y };
 }
 
 // ---------- Words ----------
@@ -259,7 +267,7 @@ function buckets(p: GamesPeriod, rows: GameRow[]): { unit: GamesTimeline["unit"]
   }
   const from = p.from ?? rows.reduce((m, r) => (r.date < m ? r.date : m), p.to);
   // A year runs January to December, the months still to come as empty slots.
-  const to = p.kind === "year" ? `${p.to.slice(0, 4)}-12-01` : p.to;
+  const to = p.kind === "year" || p.kind === "past" ? `${p.to.slice(0, 4)}-12-01` : p.to;
   const months: string[] = [];
   for (let y = Number(from.slice(0, 4)), m = Number(from.slice(5, 7)); `${y}-${pad(m)}` <= to.slice(0, 7); m === 12 ? (y++, (m = 1)) : m++) months.push(`${y}-${pad(m)}-01`);
   // Over three years of months is too many columns for a phone: years instead.
@@ -386,7 +394,7 @@ export function buildGames(all: GameRow[], periodId: string | null | undefined, 
   return {
     today,
     period,
-    periods: PERIODS,
+    periods: periodChoices([...new Set(rows.map((r) => r.date.slice(0, 4)))].filter((y) => y < today.slice(0, 4)).sort().reverse()),
     has_games: rows.length > 0,
     minutes,
     timed,

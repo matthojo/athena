@@ -13,7 +13,7 @@
  *    gives one artist over everything held (404 when never played);
  *    ?playlists=1 the owner's playlists (lib/playlists.ts), ?playlist=<id>
  *    one with its tracks.
- *  - GET  /api/life/games?period=week|month|year|all: time played, from
+ *  - GET  /api/life/games?period=week|month|year|all|YYYY: time played, from
  *    Days' played entries of any source (lib/games-data.ts); ?game=<title>
  *    instead gives one game over everything held (404 when never played).
  *  - GET  /api/life/work?period=month|quarter|year|YYYY: the owner's own

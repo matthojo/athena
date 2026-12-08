@@ -4,8 +4,9 @@
  * lib/games-data.ts; the rules are lib/games.ts). No provider is named here:
  * a platform is the name Days shows for the entry's source.
  *
- * One period at a time (This week, This month, This year, All time), kept
- * per device. In order: the time played with a chip against the same span
+ * One period at a time (This week, This month, This year, earlier years
+ * with play, All time): This month until the owner picks one, then kept per
+ * device. In order: the time played with a chip against the same span
  * before and one line of words; the most played game; the timeline (days
  * for a week or month, months for a year) with its takeaway; the other top
  * games as ranked bars; time by platform; the last days with a game, each
@@ -30,7 +31,7 @@ import { openSheet } from "../components/sheet";
 import { openAsk } from "../lib/open-ask";
 import { dayHref } from "../lib/day-link";
 import { loadGame, loadGames, type GameDetail, type GamesData, type GamesDay, type GameStat, type GamesPoint, type PlatformStat } from "../db/games";
-import { bucketLabel, duration, spokenDuration } from "#lib/games";
+import { bucketLabel, DEFAULT_PERIOD, duration, spokenDuration } from "#lib/games";
 import { monthWord } from "#lib/music";
 import type { ViewId } from "../components/nav";
 import { locale as ownerLocale } from "#lib/region";
@@ -90,6 +91,7 @@ function eyebrow(g: GamesData): string {
   if (p.kind === "week") return "This week so far";
   if (p.kind === "month") return `${monthWord(g.today)} so far`;
   if (p.kind === "year") return `${p.label} so far`;
+  if (p.kind === "past") return `In ${p.label}`;
   const first = g.timeline.points.find((x) => x.days > 0)?.from;
   return first ? `Since ${g.timeline.unit === "year" ? first.slice(0, 4) : `${monthWord(first)} ${first.slice(0, 4)}`}` : "All time";
 }
@@ -126,11 +128,12 @@ function heroLine(g: GamesData): string {
   if (!g.days) {
     if (g.period.kind === "week") return "Nothing played this week yet.";
     if (g.period.kind === "month") return "Nothing played this month yet.";
+    if (g.period.kind === "past") return `Nothing played in ${g.period.label}.`;
     return "Nothing played this year yet.";
   }
   const top = g.top_games[0];
   const gamesWord = `${num(g.games)} ${g.games === 1 ? "game" : "games"}`;
-  const span = g.span_days && g.period.kind !== "year" ? g.span_days : null;
+  const span = g.span_days && g.period.kind !== "year" && g.period.kind !== "past" ? g.span_days : null;
   const onDays = span === 1 ? "today" : span && g.days === span ? "every day so far" : span ? `on ${num(g.days)} of ${days(span)}` : `on ${days(g.days)}`;
   const parts: string[] = [`${gamesWord} ${onDays}${top && g.games > 1 ? `, mostly ${top.title}` : ""}.`];
   // Hours a day and a week, from the days with a time; a week's worth once there's more than a fortnight to average.
@@ -237,7 +240,7 @@ function timelineCard(g: GamesData): HTMLElement | null {
   const onPick = t.unit === "day" ? (i: number) => !t.points[i].ahead && t.points[i].days && (location.hash = dayHref(t.points[i].from)) : undefined;
   // The usual day as a line, once there are enough days for "usual" to mean something.
   const usual = t.unit === "day" && g.timed && g.per_day >= 1 && t.points.filter((p) => p.minutes > 0).length >= 3 ? g.per_day : undefined;
-  const chart = timelineChart(t.unit, t.points, `${title}, ${g.period.label}`, true, g.timed, { onPick, usual });
+  const chart = timelineChart(t.unit, t.points, `${title}, ${g.period.label}`, g.period.kind !== "past", g.timed, { onPick, usual });
   return h(
     "section",
     { class: "house-card ga-card ga-timeline" },
@@ -371,7 +374,8 @@ function recentCard(g: GamesData): HTMLElement | null {
     });
     out.push(b);
   }
-  return h("section", { class: "house-card ga-card ga-card--recent", "aria-labelledby": "ga-recent" }, h("h2", { class: "house-card__title", id: "ga-recent" }, "Recently played"), ...out);
+  const title = g.period.kind === "past" ? `Last days played in ${g.period.label}` : "Recently played";
+  return h("section", { class: "house-card ga-card ga-card--recent", "aria-labelledby": "ga-recent" }, h("h2", { class: "house-card__title", id: "ga-recent" }, title), ...out);
 }
 
 // ---------- The game sheet ----------
@@ -441,8 +445,8 @@ function emptyState(): HTMLElement {
 }
 
 function quietState(g: GamesData): HTMLElement {
-  const word = g.period.kind === "week" ? "this week" : g.period.kind === "month" ? "this month" : "this year";
-  return h("div", { class: "life-empty ga-empty ga-quiet" }, h("span", { class: "ga-empty__icon" }, ico(icons.game, "ga-ico ga-ico--lg")), h("p", { class: "life-empty__title" }, `Nothing played ${word}`), h("p", { class: "life-empty__text" }, g.previous?.minutes ? `${g.period.kind === "month" ? `By this day in ${g.previous.label}` : `By ${g.previous.label === "last week" ? "this point last week" : g.previous.label}`}, you'd played ${duration(g.previous.minutes)}. Try a longer period to see more.` : "Try a longer period to see more."));
+  const word = g.period.kind === "week" ? "this week" : g.period.kind === "month" ? "this month" : g.period.kind === "past" ? `in ${g.period.label}` : "this year";
+  return h("div", { class: "life-empty ga-empty ga-quiet" }, h("span", { class: "ga-empty__icon" }, ico(icons.game, "ga-ico ga-ico--lg")), h("p", { class: "life-empty__title" }, `Nothing played ${word}`), h("p", { class: "life-empty__text" }, g.previous?.minutes ? `${g.period.kind === "past" ? `In ${g.previous.label} you played ${duration(g.previous.minutes)}` : `${g.period.kind === "month" ? `By this day in ${g.previous.label}` : `By ${g.previous.label === "last week" ? "this point last week" : g.previous.label}`}, you'd played ${duration(g.previous.minutes)}`}. Try a longer period to see more.` : "Try a longer period to see more."));
 }
 
 function skeleton(): HTMLElement {
@@ -451,7 +455,7 @@ function skeleton(): HTMLElement {
 
 export function renderGames(ctx: { go: (view: ViewId) => void }): { el: HTMLElement; destroy: () => void } {
   let dead = false;
-  let period = read() ?? "week";
+  let period = read() ?? DEFAULT_PERIOD;
   let seq = 0;
   const switcher = h("div", { class: "segmented segmented--sub ga-periods", role: "radiogroup", "aria-label": "Period" });
   const body = h("div", { class: "ga-page", "aria-busy": "true" }, skeleton());
@@ -474,6 +478,8 @@ export function renderGames(ctx: { go: (view: ViewId) => void }): { el: HTMLElem
         return b;
       })
     );
+    // With earlier years the switch scrolls on a phone: keep the chosen one in view.
+    switcher.querySelector<HTMLElement>('[aria-checked="true"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   };
 
   const paint = (g: GamesData, animate: boolean) => {
@@ -501,6 +507,7 @@ export function renderGames(ctx: { go: (view: ViewId) => void }): { el: HTMLElem
     loadGames(period).then(
       (g) => {
         if (dead || mine !== seq) return;
+        // A kept year with no play now falls back to this month on the server; keep what it answered.
         if (g.period.id !== period) {
           period = g.period.id;
           keep(period);

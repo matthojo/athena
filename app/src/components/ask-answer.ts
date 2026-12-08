@@ -41,6 +41,7 @@ import { FALLBACK_NOTE, fallbackCause, type FallbackCause } from "../lib/ask-fal
 import { plainText, richNodes } from "../lib/ask-rich";
 import type { AskContext } from "../views/ask";
 import { isRecipeQuestion, RECIPE_STEPS, sampleRecipeAnswer } from "./ask-recipes-sample";
+import { GAMES_STEPS, isGamesQuestion, sampleGamesAnswer } from "./ask-games-sample";
 import { asksToKeepRecipe } from "../lib/ask-reply-recipe";
 import { trackingReplyCard } from "./tracking";
 import { isPriceHistoryQuestion, samplePriceAnswer } from "../db/sample-trackers";
@@ -133,6 +134,7 @@ const SOURCE_ICON: Record<AnswerSource["kind"], IconName> = {
   recipe: "pot",
   watch: "bookmark",
   work: "work",
+  games: "game",
   film: "film",
   episode: "tv",
   show: "tv",
@@ -164,6 +166,7 @@ const SOURCE_WORD: Record<AnswerSource["kind"], string> = {
   recipe: "Recipe",
   watch: "Watch & read",
   work: "Work",
+  games: "Games",
   film: "Film",
   episode: "Episode",
   show: "Show",
@@ -557,7 +560,7 @@ export function sampleFollowUp(question: string): { text: string; step: [string,
 }
 
 export function hasSampleAnswer(question: string): boolean {
-  return isPriceHistoryQuestion(question) || isBrownieQuestion(question) || isWorkmateQuestion(question) || isListQuestion(question) || isStepsQuestion(question) || isGeneralQuestion(question) || isWebQuestion(question) || isTripQuestion(question) || /\bpric/i.test(question) || /\belena\b/i.test(question) || lifeTopic(question) !== null || isPatternsQuestion(question) || isRecipeQuestion(question);
+  return isPriceHistoryQuestion(question) || isBrownieQuestion(question) || isWorkmateQuestion(question) || isListQuestion(question) || isStepsQuestion(question) || isGeneralQuestion(question) || isWebQuestion(question) || isTripQuestion(question) || /\bpric/i.test(question) || /\belena\b/i.test(question) || lifeTopic(question) !== null || isPatternsQuestion(question) || isRecipeQuestion(question) || isGamesQuestion(question);
 }
 
 const SEARCH = (name: string): [string, string] => [`Searching ${name}`, `Searched ${name}`];
@@ -571,6 +574,7 @@ export function sampleAnswerSteps(question: string): Array<[string, string]> | n
   if (isGeneralQuestion(question) || isBrownieQuestion(question)) return [NOTES_EMPTY];
   if (isWebQuestion(question)) return [NOTES_EMPTY, ["Searching the web", "Searched the web"]];
   if (isRecipeQuestion(question)) return RECIPE_STEPS;
+  if (isGamesQuestion(question)) return GAMES_STEPS;
   if (isWorkmateQuestion(question)) return [SEARCH("Linear"), SEARCH("GitHub")];
   if (isTripQuestion(question)) return [NOTES_EMPTY, SEARCH("Gmail")];
   if (isPatternsQuestion(question)) return [NOTES_EMPTY, ["Looking for patterns in your days", "Looked for patterns in your days"]];
@@ -835,6 +839,7 @@ export async function sampleAnswer(question = ""): Promise<AnswerReply> {
   if (isWebQuestion(question)) return sampleWebAnswer();
   if (isPatternsQuestion(question)) return samplePatternsAnswer();
   if (isRecipeQuestion(question)) return sampleRecipeAnswer(question);
+  if (isGamesQuestion(question)) return sampleGamesAnswer(question);
   if (isWorkmateQuestion(question)) return sampleWorkmateAnswer();
   if (isTripQuestion(question)) return sampleTripAnswer(question);
   if (sampleAnswerSteps(question)) return sampleLifeAnswer(question);

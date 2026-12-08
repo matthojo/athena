@@ -51,12 +51,12 @@ export async function openItem(open: { kind: string; id: string }): Promise<bool
       }
       location.hash = "#/work";
       return true;
-    // The Games page, on the period Ask points at (week, month, year or all).
+    // The Games page, on the period Ask counted (lib/ask-tools.ts `games`): week, month, year, YYYY or all.
     case "games":
       try {
         localStorage.setItem("athena.games.period", open.id);
       } catch {
-        // Private mode: the page opens on this week.
+        // Private mode: the page opens on this month.
       }
       location.hash = "#/games";
       return true;

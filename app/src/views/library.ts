@@ -118,12 +118,12 @@ async function summary(view: ViewId): Promise<string | null> {
       return m.plays ? `${num(m.plays)} ${plural(m.plays, "play", "plays")} this month${m.top_artists[0] ? `, mostly ${m.top_artists[0].name}` : ""}` : "Nothing played this month";
     }
     case "games": {
-      const g = await loadGames("week");
+      const g = await loadGames("month");
       if (!g.has_games) return null;
-      if (!g.days) return "Nothing played this week";
+      if (!g.days) return "Nothing played this month";
       const { duration } = await import("#lib/games");
       const most = g.top_games[0] ? `, mostly ${g.top_games[0].title}` : "";
-      return g.timed ? `${duration(g.minutes)} this week${most}` : `Played on ${g.days} ${plural(g.days, "day", "days")} this week${most}`;
+      return g.timed ? `${duration(g.minutes)} this month${most}` : `Played on ${g.days} ${plural(g.days, "day", "days")} this month${most}`;
     }
     case "work": {
       const w = await loadWork("month");

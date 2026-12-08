@@ -41,7 +41,7 @@ async function gameRows(artFrom: string | null): Promise<{ rows: GameRow[]; capp
   return { rows, capped };
 }
 
-/** The page for one period ("week", "month", "year" or "all"). */
+/** The page for one period ("week", "month", "year", "all" or an earlier year, "2025"). */
 export async function gamesData(periodId: string | null, today: string): Promise<GamesData> {
   const p = resolvePeriod(periodId, today);
   const { rows, capped } = await gameRows(p.from);

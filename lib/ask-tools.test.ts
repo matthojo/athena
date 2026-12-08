@@ -68,7 +68,7 @@ test("health: a day in words, and averages over the figures some day has", () =>
 
 test("one set: both back ends offer every read tool, with no name twice", () => {
   const names = READ_TOOLS.map((t) => t.name);
-  assert.deepEqual(names, ["goals", "trips", "purchases", "habits", "days", "health", "places", "patterns", "taste", "money", "energy", "appliances", "weather", "work", "regular_payments", "tracker_history"]);
+  assert.deepEqual(names, ["goals", "trips", "purchases", "habits", "days", "health", "places", "patterns", "taste", "money", "energy", "appliances", "weather", "work", "games", "regular_payments", "tracker_history"]);
   for (const n of names) assert.ok(TOOLS.some((t) => t.name === n), `assistant lacks ${n}`);
   const all = TOOLS.map((t) => t.name);
   assert.equal(new Set(all).size, all.length);
@@ -96,4 +96,11 @@ test("footer words: every read tool and find_recipes say what was searched", asy
   assert.equal(READ_SEARCHED.money, "your transactions");
   assert.equal(READ_SEARCHED.taste, "your films, shows and music");
   assert.equal(READ_SEARCHED.find_recipes, "your recipes");
+});
+
+test("games: a period like the page's (week, month, year, all or a year) or one game, cited as the Games page", () => {
+  const games = READ_TOOLS.find((t) => t.name === "games")!;
+  assert.match(games.description ?? "", /Games page/);
+  assert.match(games.description ?? "", /Cite the ref it gives/);
+  assert.deepEqual(Object.keys((games.input_schema as { properties: object }).properties), ["period", "game"]);
 });

@@ -17,5 +17,9 @@ test("every period has play, on several platforms, and a game with no time count
   assert.ok(year.top_games.some((x) => !x.timed && x.days > 0), "a game with no time, counted by days");
   const top = await sampleGame(year.top_games[0].title);
   assert.ok(top && top.minutes > 0 && top.points.length > 1);
+  // Two years of play: the switch offers the earlier year, and it's a whole year by month.
+  assert.ok(year.periods.some((p) => p.id === "2025"));
+  const past = await sampleGames("2025");
+  assert.ok(past.period.kind === "past" && past.days > 0 && past.timeline.points.length === 12 && past.previous);
   setSampleGamesToday(null);
 });

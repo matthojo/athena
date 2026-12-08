@@ -15,7 +15,7 @@ import type { Pattern } from "./patterns";
 import type { ModelRef } from "./model-types";
 
 /** What Ask can cite from Athena's own records (lib/ask-tools.ts). */
-export type CiteKind = "note" | "person" | "todo" | "record" | "day" | "saved" | "goal" | "trip" | "purchase" | "recipe" | "watch" | "work";
+export type CiteKind = "note" | "person" | "todo" | "record" | "day" | "saved" | "goal" | "trip" | "purchase" | "recipe" | "watch" | "work" | "games";
 
 /** A cited item from outside Athena's own records: an account's item, a web page (lib/answer.ts). */
 export type ExternalKind = Exclude<AnswerSourceKind, CiteKind>;
@@ -39,6 +39,8 @@ export type AnswerSourceKind =
   | "watch"
   // The Work page for a period (lib/ask-tools.ts `work`): its id is month, quarter, year or YYYY.
   | "work"
+  // The Games page for a period (lib/ask-tools.ts `games`): its id is week, month, year, all or YYYY.
+  | "games"
   | "meeting"
   | "email"
   | "event"
