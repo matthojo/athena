@@ -10,7 +10,7 @@
  */
 
 import { addSampleArt } from "./sample-days";
-import { buildGames, gameDetail, platformName, startsFresh, type GameDetail, type GameRow, type GamesData } from "#lib/games";
+import { buildGames, gameDetail, platformName, type GameDetail, type GameRow, type GamesData } from "#lib/games";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const localToday = () => {
@@ -52,8 +52,8 @@ function seeded(key: string): () => number {
 const NAMES: Record<string, string> = { xbox: "Xbox", playstation: "PlayStation", switch: "Nintendo Switch" };
 /** Days ago each source was connected, when later than the rest: it has nothing from before (so its games count "since"). */
 const CONNECTED: Record<string, number> = { switch: 60 };
-/** The rest load their history, bar a catalogue source that says otherwise. */
-const fresh = (source: string) => source in CONNECTED || startsFresh(source);
+/** The sample's other platforms hold play from the start of its history, whatever the catalogue's sources can do. */
+const fresh = (source: string) => source in CONNECTED;
 const nameOf = (source: string) => NAMES[source] ?? platformName(source);
 
 interface Game {
