@@ -61,6 +61,7 @@ import oura from "./oura/server";
 import outlook_calendar from "./outlook-calendar/server";
 import outlook_mail from "./outlook-mail/server";
 import overcast from "./overcast/server";
+import playstation from "./playstation/server";
 import plex from "./plex/server";
 import polar from "./polar/server";
 import raindrop from "./raindrop/server";
@@ -83,4 +84,4 @@ import whoop from "./whoop/server";
 import withings from "./withings/server";
 import youtube from "./youtube/server";
 
-export const SOURCE_SERVERS: readonly SourceServer[] = [amazon, anthropic, apple_music, apple_notes, bear, bearable, bluesky, chesscom, day_one, daylio, deezer, dvla, dvsa_mot, elevenlabs, er_api, eventbrite, evernote, fastmail, gemini, github, gmail, goodreads, google_calendar, google_docs, google_keep, google_routes, habitify, home_connect, icloud_calendar, icloud_contacts, iplayer, jellyfin, lastfm, letterboxd, lichess, linear, listenbrainz, loop, maptiler, mastodon, meta, monzo, musicbrainz, national_rail, netflix, netlify_ai, nominatim, notion, obsidian, octopus, ollama, open_meteo, openai, openlibrary, openrouter, opensky, oura, outlook_calendar, outlook_mail, overcast, plex, polar, raindrop, readwise, reddit, slack, spotify, stadia, starling, steam, strava, swarm, tfl, themoviedb, todoist, trakt, tripit, web_search, whoop, withings, youtube];
+export const SOURCE_SERVERS: readonly SourceServer[] = [amazon, anthropic, apple_music, apple_notes, bear, bearable, bluesky, chesscom, day_one, daylio, deezer, dvla, dvsa_mot, elevenlabs, er_api, eventbrite, evernote, fastmail, gemini, github, gmail, goodreads, google_calendar, google_docs, google_keep, google_routes, habitify, home_connect, icloud_calendar, icloud_contacts, iplayer, jellyfin, lastfm, letterboxd, lichess, linear, listenbrainz, loop, maptiler, mastodon, meta, monzo, musicbrainz, national_rail, netflix, netlify_ai, nominatim, notion, obsidian, octopus, ollama, open_meteo, openai, openlibrary, openrouter, opensky, oura, outlook_calendar, outlook_mail, overcast, playstation, plex, polar, raindrop, readwise, reddit, slack, spotify, stadia, starling, steam, strava, swarm, tfl, themoviedb, todoist, trakt, tripit, web_search, whoop, withings, youtube];
