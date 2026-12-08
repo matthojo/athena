@@ -19,7 +19,7 @@ import { connectorLogo } from "./brand-logo";
 import { plural, relativeTime } from "../lib/format";
 import { checkConnector, deleteConnector, updateConnector } from "../db/api";
 import { checkTools, openEditAccount, openRenameAccount, signInWhere, startSignIn } from "./connector-forms";
-import { appSignInGuide, appSignInNote, appSignInOf, keyGuide, keyShape, setupBlock } from "./setup-steps";
+import { appSignInGuide, appSignInNote, appSignInOf, REMINDS, showToggle, keyGuide, keyShape, setupBlock } from "./setup-steps";
 import { signInStanding } from "#lib/sources/app-sign-in";
 import { ownProblem, type AccountProblem } from "../lib/account-problem";
 import { calendarDate, inDays } from "../lib/format";
@@ -375,6 +375,7 @@ export function accountDetail(c: Connector, ctx: DetailContext): DetailView {
     const a = appSign!;
     const label = serviceLabel(c);
     const input = h("input", { class: "prop__input", type: "password", autocomplete: "off", spellcheck: "false", placeholder: "Paste it here", "aria-label": `${label} ${a.paste.toLowerCase()}` }) as HTMLInputElement;
+    const show = showToggle(input, a.paste.toLowerCase());
     const state = h("p", { class: "acct-key__state", role: "status" });
     const save = h("button", { class: "btn btn--primary btn--block acct-problem__save", type: "button" }, "Sign in") as HTMLButtonElement;
     const say = (text: string, warn = false) => {
@@ -384,7 +385,7 @@ export function accountDetail(c: Connector, ctx: DetailContext): DetailView {
     const field = h(
       "div",
       { class: "acct-key" },
-      h("div", { class: "card card--flush fields acct-problem__field" }, h("div", { class: "prop" }, h("label", { class: "prop__label" }, a.paste), h("span", { class: "prop__control" }, input))),
+      h("div", { class: "card card--flush fields acct-problem__field" }, h("div", { class: "prop" }, h("label", { class: "prop__label", for: input.id }, a.paste), h("span", { class: "prop__control" }, input, show.el))),
       state
     );
     async function submit() {
@@ -416,7 +417,7 @@ export function accountDetail(c: Connector, ctx: DetailContext): DetailView {
     }
     save.addEventListener("click", () => void submit());
     input.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), void submit()));
-    input.addEventListener("paste", () => setTimeout(() => void submit()));
+    // No sign-in on paste: Show is there to check the code first, then Sign in sends it.
     return h("div", { class: "app-sign-in__fix" }, setupBlock(appSignInGuide(preset, field)!), save);
   }
 
@@ -456,7 +457,7 @@ export function accountDetail(c: Connector, ctx: DetailContext): DetailView {
     // Signed out: the box above has the steps, so this only says what App sign-in is.
     if (problem) return group("Sign-in", appSignInNote(appSign, null));
     const until = endsOn
-      ? h("p", { class: "app-sign-in__lasts" }, icons.clock(), h("span", {}, `Signed in until ${endsOn}. Athena reminds you a week before.`))
+      ? h("p", { class: "app-sign-in__lasts" }, icons.clock(), h("span", {}, `Signed in until ${endsOn}. ${REMINDS}`))
       : h("p", { class: "app-sign-in__lasts" }, icons.clock(), h("span", {}, `Signed in. When ${serviceLabel(c)} ends it, this page says so.`));
     return group("Sign-in", appSignInNote(appSign, until), standing?.state === "ending" ? null : h("div", { class: "acct-fold__row" }, openFixButton("Sign in again", false)));
   }

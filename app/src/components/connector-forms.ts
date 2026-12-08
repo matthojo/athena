@@ -31,7 +31,7 @@ import { connectionGets, connectionSignIn, connectionTitle, errorText, serviceLa
 import { sourceOf } from "./account-panels";
 import { fileAccount, type SourceManifest } from "#lib/sources/types";
 import { CONNECTOR_CATEGORIES, CONNECTOR_PRESETS, RECIPES, directApi, ownClientName, presetFor, regionsLine, regionTier, type ConnectorPreset, type OAuthGrant, type OAuthTokenAuth } from "#lib/connector-presets";
-import { appSignInGuide, appSignInNote, clientGuide, keyGuide, keyShape, serverPages, setupBlock } from "./setup-steps";
+import { appSignInGuide, appSignInNote, showToggle, clientGuide, keyGuide, keyShape, serverPages, setupBlock } from "./setup-steps";
 import { closeThen, openConnected, type ConnectedContext } from "./account-connected";
 import type { Connector, ConnectorAuthType, ConnectorOAuthSettings, ConnectorsState, RecipeId } from "../types";
 import { goToSignIn } from "../lib/sign-in-redirect";
@@ -727,6 +727,8 @@ function showConnect(sheet: SheetHandle, body: HTMLElement, state: ConnectorsSta
     ),
     keyState
   );
+  // App sign-in: the code stays hidden like a password, with Show to check a paste.
+  if (appSign) token.after(showToggle(token, appSign.paste.toLowerCase()).el);
   for (const input of [token, username]) {
     input?.addEventListener("input", () => {
       keyState.textContent = "";
@@ -750,6 +752,8 @@ function showConnect(sheet: SheetHandle, body: HTMLElement, state: ConnectorsSta
         gap.focus();
         return;
       }
+      // App sign-in: wait for Sign in, so the code can be checked with Show first.
+      if (appSign) return;
       // Fields come after the key (Octopus's meters): leave them to be filled in.
       if (!whose.missing() && (!isCustom || url.value.trim()) && !fields) form.requestSubmit();
     })

@@ -3,8 +3,8 @@
  *
  * The owner signs in on the service's own website, copies a code (or the link the page ends on) and pastes it into
  * Athena. Athena swaps that text for the tokens the service's own apps use, keeps them sealed with the account's
- * other secrets, refreshes them before a read, and knows when the sign-in itself runs out. A week before, it reminds
- * the owner; when the service refuses the sign-in, the account says "Sign in again" and keeps its history.
+ * other secrets, refreshes them before a read, and knows when the sign-in itself runs out. A week before, and on the
+ * day, it reminds the owner; when the service refuses the sign-in, the account says "Sign in again" and keeps its history.
  *
  * The owner takes something on: the service can change how this works without notice. The manifest says so in one
  * sentence (`appSignIn.owner`), shown on the account's page and when connecting.
@@ -22,7 +22,7 @@
  *
  * Pure: types, errors and dates. Nothing here does I/O, so the app and the server read the same rules.
  */
-import { addDays, daysBetween } from "../dates";
+import { daysBetween } from "../dates";
 
 /** What the source's exchange and refresh return: what its own apps would hold after signing in. */
 export interface AppSignInTokens {
@@ -73,6 +73,9 @@ export class SignInAgain extends Error {
 
 /** Days before the sign-in runs out that Athena reminds the owner. */
 export const REMIND_DAYS = 7;
+
+/** The reminders: a week before, and on the day (Life admin's 7-and-0 pattern, lib/proactive/due.ts). */
+export const REMIND_ON = [REMIND_DAYS, 0];
 
 /** Pasted text longer than this isn't a code or a link: refused before it reaches the source. */
 export const MAX_PASTE = 4000;
@@ -146,9 +149,6 @@ export function signInStanding(endsAt: string | number | null | undefined, today
   if (days < 0) return { state: "ended", day };
   return days <= REMIND_DAYS ? { state: "ending", days, day } : { state: "fine" };
 }
-
-/** The first day of the reminder window, for the dedupe key and the card's end: a week before the end. */
-export const remindFrom = (day: string): string => addDays(day, -REMIND_DAYS);
 
 /** "2 months", "3 weeks", "10 days", "a year": how long a sign-in usually lasts, for the owner. */
 export function lastsWords(days: number): string {
