@@ -16,6 +16,7 @@
  * The key travels in the query string, as Steam requires: request URLs are
  * never logged.
  */
+import { steamHeader } from "./art";
 import { STEAM_HOSTS } from "./manifest";
 import type { Connector, ConnectorSecrets } from "#lib/connectors";
 import { arg, clean } from "#netlify/lib/connectors/tool-kit";
@@ -78,6 +79,8 @@ interface Game {
 
 const hours = (min: number | undefined): number | undefined => (typeof min === "number" ? Math.round(min / 6) / 10 : undefined);
 const store = (appid: number | undefined): string | undefined => (appid ? `https://store.steampowered.com/app/${appid}` : undefined);
+/** The game's cover: Steam's header image for the app. */
+const header = (appid: number | undefined): string | undefined => (appid ? steamHeader(appid) : undefined);
 
 /** Every game the owner has, with last-played times. undefined when Steam returned no game list (a private profile). */
 async function owned(ctx: SteamContext): Promise<Game[] | undefined> {
@@ -114,6 +117,7 @@ async function recentlyPlayed(ctx: SteamContext) {
       hours_total: hours(g.playtime_forever),
       ...lastPlayed(byApp.get(g.appid), ctx.tz),
       link: store(g.appid),
+      image: header(g.appid),
     }),
   );
   return withItems(items, {
@@ -139,6 +143,7 @@ async function playedGames(ctx: SteamContext, args: Record<string, unknown>) {
         hours_total: hours(g.playtime_forever),
         minutes_last_2_weeks: g.playtime_2weeks,
         link: store(g.appid),
+        image: header(g.appid),
       }),
     ),
     {
@@ -154,7 +159,7 @@ export const STEAM_TOOLS: LifeTool<SteamContext>[] = [
     name: "recently_played",
     summary: "See what you played lately",
     description:
-      "Games the owner played on Steam in the last two weeks: game, minutes in the last two weeks, total hours, when last played (local date and time) and store link, plus the two-week total in minutes. Steam keeps totals, not sessions. private: true means Steam hid the games (a private profile), not that nothing was played.",
+      "Games the owner played on Steam in the last two weeks: game, minutes in the last two weeks, total hours, when last played (local date and time), store link and cover image, plus the two-week total in minutes. Steam keeps totals, not sessions. private: true means Steam hid the games (a private profile), not that nothing was played.",
     inputSchema: { type: "object", properties: {} },
     annotations: readOnly,
     run: (ctx) => recentlyPlayed(ctx),
@@ -163,7 +168,7 @@ export const STEAM_TOOLS: LifeTool<SteamContext>[] = [
     name: "played_games",
     summary: "See when you last played",
     description:
-      "The owner's Steam games last played in a window, most recent first: game, last played (local date and time), total hours, minutes in the last two weeks, store link. Steam only records the latest time each game was played, so a game played on 3 and 6 November shows once, on the 6th. Filter with date (one local day) or after/before. private: true means a private profile.",
+      "The owner's Steam games last played in a window, most recent first: game, last played (local date and time), total hours, minutes in the last two weeks, store link, cover image. Steam only records the latest time each game was played, so a game played on 3 and 6 November shows once, on the 6th. Filter with date (one local day) or after/before. private: true means a private profile.",
     inputSchema: {
       type: "object",
       properties: {

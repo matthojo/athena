@@ -1,5 +1,6 @@
 // Xbox's hourly check: `<day>:<title id>`, minutes from the game's total the day before, the way Steam's works
 // (sources/steam/recent.ts, netlify/lib/connectors/activity-recent.ts).
+import { playedSubtitle } from "#lib/capabilities/plays";
 import { zonedToday } from "#lib/dates";
 import { activity, allRows, clean, hash, isoOf, num, stream, str, type Dated, type Row } from "#netlify/lib/connectors/activity-recent";
 
@@ -8,15 +9,9 @@ type GameMemory = Record<string, [string, number, number | null]>;
 
 const keyOf = (titleId: string) => hash(`xbox\u0000${titleId}`);
 
-/** "1 hour in total", "12.5 hours in total". */
-export function totalNote(minutes: number): string {
-  const h = Math.round(minutes / 6) / 10;
-  return h < 1 ? `${minutes} ${minutes === 1 ? "minute" : "minutes"} in total` : `${h} ${h === 1 ? "hour" : "hours"} in total`;
-}
-
 /**
  * Games last played since then: one played entry per game and day, its
- * total as the note, and minutes from the total at the end of the day
+ * total as the subtitle, its title image as the cover, and minutes from the total at the end of the day
  * before. With no earlier total, or a game that keeps none, no minutes (and
  * no game_minutes_day).
  */
@@ -37,7 +32,7 @@ export function xboxRows(rows: Row[], memory: GameMemory): { entries: Dated[]; m
       next[k] = [date, total, before];
       minutes = before !== null && total > before ? total - before : undefined;
     }
-    entries.push({ date, entry: clean({ kind: "played", source: "xbox", external_id: `${date}:${id}`, title, note: total !== undefined ? totalNote(total) : undefined, url: str(g.link), minutes }) });
+    entries.push({ date, entry: clean({ kind: "played", source: "xbox", external_id: `${date}:${id}`, title, subtitle: playedSubtitle(total), url: str(g.link), image: str(g.image), minutes }) });
   }
   return { entries, memory: next };
 }

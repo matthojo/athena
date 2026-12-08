@@ -7,7 +7,6 @@ import { CONNECTOR_PRESETS, classifyTool } from "#lib/connector-presets";
 import { directFailure, directFor } from "#netlify/lib/connectors/direct";
 import { lifeRetryWaits } from "#netlify/lib/connectors/lifelog-b-http";
 import { openRetroAchievements, raAdapter, raAddress, raCover, raGameLink, raTime } from "./adapter";
-import art from "./art";
 
 type Reply = { status?: number; body: unknown };
 const realFetch = globalThis.fetch;
@@ -82,26 +81,11 @@ test("the username: typed bare, with @, or as a profile link; anything else is r
 test("times are UTC; covers prefer box art, then the icon, never a placeholder", () => {
   assert.equal(raTime("2026-11-06 20:00:00"), Date.parse("2026-11-06T20:00:00Z"));
   assert.equal(raTime("yesterday"), undefined);
-  assert.equal(raCover(GAMES[0]), "900101");
-  assert.equal(raCover(GAMES[1]), "900200");
+  assert.equal(raCover(GAMES[0]), "https://media.retroachievements.org/Images/900101.png");
+  assert.equal(raCover(GAMES[1]), "https://media.retroachievements.org/Images/900200.png");
   assert.equal(raCover(GAMES[2]), undefined);
-  assert.equal(raGameLink(GAMES[0]), "https://retroachievements.org/game/900001#art=900101");
+  assert.equal(raGameLink(GAMES[0]), "https://retroachievements.org/game/900001");
   assert.equal(raGameLink(GAMES[2]), "https://retroachievements.org/game/900003");
-});
-
-test("art: a game link's cover, from the public image host, with no key", async () => {
-  assert.equal(art.fromLink("https://retroachievements.org/game/900001#art=900101"), "900101");
-  assert.equal(art.fromLink("https://retroachievements.org/game/900003"), null);
-  assert.equal(art.fromLink("https://evil.example/game/1#art=900101"), null);
-  assert.equal(art.key("900101"), "retroachievements:900101");
-  assert.equal(art.key("../x"), null);
-  let asked: { url: string; hosts?: readonly string[] } | undefined;
-  const safeFetch = (async (url: string, opts: { hosts?: readonly string[] } = {}) => {
-    asked = { url, hosts: opts.hosts };
-    return Buffer.from("png");
-  }) as never;
-  await art.fetch("900101", { safeFetch } as never);
-  assert.deepEqual(asked, { url: "https://media.retroachievements.org/Images/900101.png", hosts: ["media.retroachievements.org"] });
 });
 
 test("a bad username is refused before the key leaves Athena", async () => {
@@ -115,7 +99,7 @@ test("recently_played: console, local last-played, total time, game links; never
   const acct = await openRetroAchievements(connector(), secrets, "America/New_York");
   const r = await acct.call("recently_played", {});
   const out = JSON.parse(r.text);
-  assert.deepEqual(out.items[0], { game: "A Made-Up Platformer", console: "Mega Drive", last_played_date: "2026-11-06", last_played_time: "15:00", minutes_total: 750, hours_total: 12.5, link: "https://retroachievements.org/game/900001#art=900101" });
+  assert.deepEqual(out.items[0], { game: "A Made-Up Platformer", console: "Mega Drive", last_played_date: "2026-11-06", last_played_time: "15:00", minutes_total: 750, hours_total: 12.5, link: "https://retroachievements.org/game/900001", image: "https://media.retroachievements.org/Images/900101.png" });
   // No playtime recorded: no total at all, rather than zero.
   assert.equal(out.items[2].minutes_total, undefined);
   assert.doesNotMatch(r.text, /AbCdEf|Achieved|NumAwarded|Score|Completion|made-up achievement/i);

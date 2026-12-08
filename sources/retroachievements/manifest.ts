@@ -2,7 +2,7 @@
 // API key (./adapter.ts). Time played only: never achievements.
 import { defineSource } from "#lib/sources/types";
 
-/** The API's host, and the public host of its game images (./art.ts). */
+/** The API's host, and the public host of its game images (each game's cover, ./adapter.ts raCover). */
 export const RA_API_HOST = "retroachievements.org";
 export const RA_MEDIA_HOST = "media.retroachievements.org";
 /** Hosts a profile address may be on. */
@@ -20,7 +20,7 @@ export default defineSource({
   lifeLog: {
     step: {
       order: 101,
-      text: "Games (RetroAchievements): played_games with date lists games last played that day, with console and minutes_total. One played entry per game: subtitle = the console, note = \"<hours_total> hours in total\". Minutes for the day are today's minutes_total minus the figure in the previous day's entry for that game (athena_day_read gives it); with no earlier figure, leave minutes and game_minutes_day out. Never mention achievements or points.",
+      text: "Games (RetroAchievements): played_games with date lists games last played that day, with console and minutes_total. One played entry per game: subtitle = \"<console> · <hours_total> hours in total\" (under an hour, \"<console> · <minutes_total> minutes in total\"), image = its image, and leave note out. Minutes for the day are today's minutes_total minus the figure in the previous day's entry for that game (athena_day_read gives it, in hours in its subtitle, so times 60); with no earlier figure, leave minutes and game_minutes_day out. Never mention achievements or points.",
     },
     rule: "Games (RetroAchievements)",
     noteHosts: /(^|\.)retroachievements\.org$/,
@@ -30,7 +30,7 @@ export default defineSource({
   address: { section: "Your RetroAchievements", label: "Username", missing: "Add your RetroAchievements username.", text: true },
   auth: "token",
   connections: [{ id: "key", auth: "token", via: "direct", provides: ["plays"] }],
-  capabilities: { plays: { kinds: ["played"], whole: true, metrics: ["game_minutes_day"] } },
+  capabilities: { plays: { kinds: ["played"], whole: true, metrics: ["game_minutes_day"], covers: [RA_MEDIA_HOST] } },
   scope: "",
   readTools: ["recently_played", "played_games"],
   recipes: ["life-log", "plays-watches", "custom"],

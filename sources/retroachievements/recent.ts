@@ -1,5 +1,6 @@
 // RetroAchievements' hourly check: `<day>:<game id>`, minutes from the game's total the day before
 // (netlify/lib/connectors/activity-recent.ts), as Steam's (sources/steam/recent.ts).
+import { playedSubtitle } from "#lib/capabilities/plays";
 import { zonedToday } from "#lib/dates";
 import { activity, allRows, clean, hash, isoOf, num, stream, str, type Dated, type Row } from "#netlify/lib/connectors/activity-recent";
 
@@ -12,15 +13,11 @@ const SEED_DAYS = 14;
 const gameOf = (link: string | undefined) => (link ? /retroachievements\.org\/game\/(\d+)/.exec(link)?.[1] : undefined);
 const keyOf = (game: string) => hash(`retroachievements\u0000${game}`);
 
-const total = (min: number) => {
-  const h = Math.round(min / 6) / 10;
-  return min < 60 ? `${min} ${min === 1 ? "minute" : "minutes"} in total` : `${h} ${h === 1 ? "hour" : "hours"} in total`;
-};
-
 /**
  * Games last played since then: one played entry per game and day, its
- * console as the subtitle, its total as the note, and minutes from the total
- * at the end of the day before. With no earlier total, no minutes.
+ * console and total as the subtitle ("Mega Drive · 12.5 hours in total"), its
+ * box art as the cover, and minutes from the total at the end of the day
+ * before. With no earlier total, no minutes.
  */
 export function raRows(rows: Row[], memory: GameMemory): { entries: Dated[]; memory: GameMemory } {
   const next: GameMemory = { ...memory };
@@ -42,7 +39,7 @@ export function raRows(rows: Row[], memory: GameMemory): { entries: Dated[]; mem
     }
     entries.push({
       date,
-      entry: clean({ kind: "played", source: "retroachievements", external_id: `${date}:${game}`, title, subtitle: str(g.console), note: mins !== undefined ? total(mins) : undefined, url: link, minutes }),
+      entry: clean({ kind: "played", source: "retroachievements", external_id: `${date}:${game}`, title, subtitle: playedSubtitle(mins, str(g.console)), url: link, image: str(g.image), minutes }),
     });
   }
   return { entries, memory: next };

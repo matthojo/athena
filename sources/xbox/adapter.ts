@@ -10,6 +10,10 @@
  * without notice. Achievements, friends, messages and everything else are
  * never asked for.
  *
+ * Each game's cover is the title image the title history sends with it, on
+ * Microsoft's image hosts (XBOX_COVER_HOSTS); Days keeps a copy (lib/art.ts).
+ * Game names come in the owner's language (their Region answer).
+ *
  * Like Steam, Xbox keeps totals, not sessions: one last-played time and one
  * total per game. ./recent.ts works out each day's minutes from the totals.
  *
@@ -36,6 +40,9 @@ import {
   withItems,
   type LifeTool,
 } from "#netlify/lib/connectors/lifelog-b-http";
+import { loadOwnerRegion } from "#lib/profile";
+import { FALLBACK_LOCALE } from "#lib/region";
+import { XBOX_COVER_HOSTS } from "./manifest";
 import { XboxSession, exchangeXboxCode, xboxAuthorizationUrl, xboxRequest, type XboxIdentity } from "./auth";
 
 export const TITLEHUB_URL = "https://titlehub.xboxlive.com";
@@ -56,6 +63,8 @@ export interface XboxContext {
   /** A signed request to one of Xbox's own services; a 401 makes the Xbox tokens again, once. */
   request<T>(url: string, init: { method: "GET" | "POST"; headers?: Record<string, string>; body?: string }): Promise<T>;
   xuid: string;
+  /** The owner's language for game names ("en-GB", "de-DE"): their Region answer's, else Athena's default. */
+  language: string;
   tz: string;
 }
 
@@ -65,6 +74,7 @@ interface Title {
   name?: string;
   type?: string;
   productId?: string;
+  displayImage?: string;
   titleHistory?: { lastTimePlayed?: string };
   detail?: { availabilities?: Array<{ ProductId?: string }> };
 }
@@ -74,6 +84,7 @@ interface Game {
   name: string;
   lastPlayed?: number;
   productId?: string;
+  image?: string;
   minutes?: number;
 }
 
@@ -90,11 +101,28 @@ const slug = (name: string) =>
 export const storeLink = (name: string, productId: string | undefined): string | undefined =>
   productId && /^[A-Z0-9]{12}$/i.test(productId) ? `https://www.xbox.com/games/store/${slug(name)}/${productId.toUpperCase()}` : undefined;
 
+/**
+ * A title's cover as an https address on Microsoft's image hosts, sized for Days' largest copy; undefined otherwise.
+ * The title history often gives it as http, or with no scheme at all.
+ */
+export function coverOf(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  try {
+    const url = new URL(raw.startsWith("//") ? `https:${raw}` : raw);
+    if (url.protocol === "http:") url.protocol = "https:";
+    if (url.protocol !== "https:" || url.username || url.password || !XBOX_COVER_HOSTS.includes(url.hostname)) return undefined;
+    if (url.hostname === "store-images.s-microsoft.com" && !url.searchParams.has("w")) url.searchParams.set("w", "800");
+    return url.toString();
+  } catch {
+    return undefined;
+  }
+}
+
 /** Every game in the title history, most recently played first. Apps (video, music, the store) are left out. */
 async function titleHistory(ctx: XboxContext): Promise<Game[]> {
   const body = await ctx.request<{ titles?: Title[] }>(`${TITLEHUB_URL}/users/xuid(${ctx.xuid})/titles/titlehistory/decoration/detail?maxItems=500`, {
     method: "GET",
-    headers: { "x-xbl-contract-version": "2", "Accept-Language": "en-GB" },
+    headers: { "x-xbl-contract-version": "2", "Accept-Language": ctx.language },
   });
   const games: Game[] = [];
   for (const t of body.titles ?? []) {
@@ -105,6 +133,7 @@ async function titleHistory(ctx: XboxContext): Promise<Game[]> {
       name: t.name,
       lastPlayed: Number.isFinite(ms) ? ms : undefined,
       productId: t.productId ?? t.detail?.availabilities?.find((a) => a.ProductId)?.ProductId,
+      image: coverOf(t.displayImage),
     });
   }
   return games.sort((a, b) => (b.lastPlayed ?? 0) - (a.lastPlayed ?? 0));
@@ -145,6 +174,7 @@ function row(g: Game, tz: string) {
     minutes_total: g.minutes,
     hours_total: hours(g.minutes),
     link: storeLink(g.name, g.productId),
+    image: g.image,
   });
 }
 
@@ -180,7 +210,7 @@ export const XBOX_TOOLS: LifeTool<XboxContext>[] = [
     name: "recently_played",
     summary: "See what you played lately",
     description:
-      "The games the owner played most recently on Xbox (consoles, PC and cloud, on this gamertag): game, when last played (local date and time), minutes and hours played in total, and a link to the game on xbox.com when known. Xbox keeps totals, not sessions. Optional limit (default 10).",
+      "The games the owner played most recently on Xbox (consoles, PC and cloud, on this gamertag): game, when last played (local date and time), minutes and hours played in total, a link to the game on xbox.com and its cover image when known. Xbox keeps totals, not sessions. Optional limit (default 10).",
     inputSchema: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 50 } } },
     annotations: readOnly,
     run: recentlyPlayed,
@@ -189,7 +219,7 @@ export const XBOX_TOOLS: LifeTool<XboxContext>[] = [
     name: "played_games",
     summary: "See when you last played",
     description:
-      "The owner's Xbox games last played in a window, most recent first: game, last played (local date and time), minutes and hours played in total, xbox.com link. Xbox only records the latest time each game was played, so a game played on 3 and 6 November shows once, on the 6th. Filter with date (one local day) or after/before.",
+      "The owner's Xbox games last played in a window, most recent first: game, last played (local date and time), minutes and hours played in total, xbox.com link, cover image. Xbox only records the latest time each game was played, so a game played on 3 and 6 November shows once, on the 6th. Filter with date (one local day) or after/before.",
     inputSchema: {
       type: "object",
       properties: {
@@ -204,10 +234,10 @@ export const XBOX_TOOLS: LifeTool<XboxContext>[] = [
 ];
 
 /** Open the account: make the Xbox tokens, which proves the sign-in works and that the account has a gamertag. */
-export async function openXbox(connector: Pick<Connector, "id">, secrets: ConnectorSecrets, tz?: string): Promise<DirectAccount> {
+export async function openXbox(connector: Pick<Connector, "id">, secrets: ConnectorSecrets, tz?: string, language?: string): Promise<DirectAccount> {
   if (!secrets.tokens) throw new LifeApiError("xbox", 401, "Not signed in yet", true);
   const session = new XboxSession(connector, secrets);
-  const [first, zone] = await Promise.all([session.xbox(), tz ? Promise.resolve(tz) : ownerZone()]);
+  const [first, zone, region] = await Promise.all([session.xbox(), tz ? Promise.resolve(tz) : ownerZone(), language ? Promise.resolve(null) : loadOwnerRegion().catch(() => null)]);
   const send = <T>(id: XboxIdentity, url: string, init: { method: "GET" | "POST"; headers?: Record<string, string>; body?: string }) =>
     xboxRequest<T>(url, { ...init, hosts: API_HOSTS, headers: { ...init.headers, Authorization: id.authorization } }, refused);
   const ctx: XboxContext = {
@@ -220,6 +250,7 @@ export async function openXbox(connector: Pick<Connector, "id">, secrets: Connec
       }
     },
     xuid: first.xuid,
+    language: language ?? region?.language ?? FALLBACK_LOCALE,
     tz: zone,
   };
   return account("xbox", XBOX_TOOLS, ctx);

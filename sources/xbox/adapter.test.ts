@@ -55,8 +55,8 @@ const TITLES = on("titlehub.xboxlive.com", `/users/xuid(${XUID})/titles/titlehis
   xuid: XUID,
   titles: [
     { titleId: "1000000002", pfn: null, name: "Hollow Peaks", type: "Game", devices: ["PC", "XboxSeries"], displayImage: "https://store-images.s-microsoft.com/image/apps.made-up-2", titleHistory: { lastTimePlayed: "2026-11-11T21:05:00.0000000Z", visible: true }, detail: { availabilities: [{ ProductId: "9XMPL0000002" }] } },
-    { titleId: "1000000001", name: "Lumen Drift", type: "Game", devices: ["XboxSeries"], titleHistory: { lastTimePlayed: "2026-11-12T19:40:12.1234567Z", visible: true }, productId: "9XMPL0000001" },
-    { titleId: "1000000003", name: "Stackyard", type: "Game", devices: ["Xbox360"], titleHistory: { lastTimePlayed: "2025-03-01T10:00:00Z", visible: true } },
+    { titleId: "1000000001", name: "Lumen Drift", type: "Game", devices: ["XboxSeries"], displayImage: "http://store-images.s-microsoft.com/image/apps.made-up-1", titleHistory: { lastTimePlayed: "2026-11-12T19:40:12.1234567Z", visible: true }, productId: "9XMPL0000001" },
+    { titleId: "1000000003", name: "Stackyard", type: "Game", devices: ["Xbox360"], displayImage: "https://images.example.com/stackyard.png", titleHistory: { lastTimePlayed: "2025-03-01T10:00:00Z", visible: true } },
     { titleId: "1000000099", name: "A Video App", type: "App", devices: ["XboxSeries"], titleHistory: { lastTimePlayed: "2026-11-12T20:00:00Z" } },
   ],
 });
@@ -121,19 +121,22 @@ test("sign-in: an app that doesn't take personal accounts says how to fix it", a
   assert.match(directFailure(e)!.detail, /only accepts accounts from its own organisation, and Xbox needs a personal account/);
 });
 
-test("tools: games only, most recent first, with minutes and hours played and a store link", async () => {
+test("tools: games only, most recent first, with minutes and hours played, a store link and the cover Xbox sends", async () => {
   routes = [USER, XSTS, TITLES, STATS];
-  const a = await openXbox(connector(), signedIn(), "Europe/London");
+  const a = await openXbox(connector(), signedIn(), "Europe/London", "de-DE");
   const r = JSON.parse((await a.call("recently_played", {})).text);
   assert.deepEqual(r.items, [
-    { game: "Lumen Drift", title_id: "1000000001", last_played_date: "2026-11-12", last_played_time: "19:40", minutes_total: 750, hours_total: 12.5, link: "https://www.xbox.com/games/store/lumen-drift/9XMPL0000001" },
-    { game: "Hollow Peaks", title_id: "1000000002", last_played_date: "2026-11-11", last_played_time: "21:05", minutes_total: 2430, hours_total: 40.5, link: "https://www.xbox.com/games/store/hollow-peaks/9XMPL0000002" },
+    { game: "Lumen Drift", title_id: "1000000001", last_played_date: "2026-11-12", last_played_time: "19:40", minutes_total: 750, hours_total: 12.5, link: "https://www.xbox.com/games/store/lumen-drift/9XMPL0000001", image: "https://store-images.s-microsoft.com/image/apps.made-up-1?w=800" },
+    { game: "Hollow Peaks", title_id: "1000000002", last_played_date: "2026-11-11", last_played_time: "21:05", minutes_total: 2430, hours_total: 40.5, link: "https://www.xbox.com/games/store/hollow-peaks/9XMPL0000002", image: "https://store-images.s-microsoft.com/image/apps.made-up-2?w=800" },
+    // A cover on any other host is left out.
     { game: "Stackyard", title_id: "1000000003", last_played_date: "2025-03-01", last_played_time: "10:00" },
   ]);
   const titlehub = calls.find((c) => c.url.host === "titlehub.xboxlive.com")!;
   assert.equal(titlehub.method, "GET");
   assert.equal(titlehub.headers.Authorization, "XBL3.0 x=1111111111111111111;made-up-xsts-token");
   assert.equal(titlehub.headers["x-xbl-contract-version"], "2");
+  // Game names in the owner's language, not a fixed one.
+  assert.equal(titlehub.headers["Accept-Language"], "de-DE");
   // Only sign-in endpoints and the stats query are POSTs; the app's title is never asked about.
   for (const c of calls.filter((x) => x.method === "POST")) assert.ok(["user.auth.xboxlive.com", "xsts.auth.xboxlive.com", "userstats.xboxlive.com"].includes(c.url.host), c.url.host);
   const asked = calls.filter((c) => c.url.host === "userstats.xboxlive.com").flatMap((c) => (JSON.parse(c.body) as { stats: Array<{ name: string; titleId: string }> }).stats);

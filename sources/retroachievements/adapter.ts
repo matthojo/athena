@@ -17,7 +17,7 @@
  * The key travels in the query string, as RetroAchievements requires:
  * request URLs are never logged.
  */
-import { RA_API_HOST, RA_HOSTS } from "./manifest";
+import { RA_API_HOST, RA_HOSTS, RA_MEDIA_HOST } from "./manifest";
 import { chessUsername } from "../_shared/chess/chess";
 import type { Connector, ConnectorSecrets } from "#lib/connectors";
 import { arg, clean } from "#netlify/lib/connectors/tool-kit";
@@ -104,23 +104,18 @@ export function raTime(s: string | undefined): number | undefined {
 /** RetroAchievements' stand-ins for a missing image ("No Screenshot Found", the blank icon): no art. */
 const PLACEHOLDER = new Set(["000001", "000002"]);
 
-/** A game's cover: its box art, else its icon, as the image's number ("046257"). */
+/** A game's cover: its box art, else its icon, on RetroAchievements' public image host. Days keeps a copy (lib/art.ts). */
 export function raCover(g: Pick<RaRecentGame, "ImageBoxArt" | "ImageIcon">): string | undefined {
   for (const path of [g.ImageBoxArt, g.ImageIcon]) {
     const n = path ? /^\/Images\/(\d{1,9})\.png$/.exec(path)?.[1] : undefined;
-    if (n && !PLACEHOLDER.has(n)) return n;
+    if (n && !PLACEHOLDER.has(n)) return `https://${RA_MEDIA_HOST}/Images/${n}.png`;
   }
   return undefined;
 }
 
-/**
- * The game's page, with its cover's number after #art= so Days can show the
- * cover without the owner's key (./art.ts). The page ignores the fragment.
- */
-export function raGameLink(g: Pick<RaRecentGame, "GameID" | "ImageBoxArt" | "ImageIcon">): string | undefined {
-  if (!g.GameID || !Number.isInteger(g.GameID) || g.GameID <= 0) return undefined;
-  const cover = raCover(g);
-  return `https://retroachievements.org/game/${g.GameID}${cover ? `#art=${cover}` : ""}`;
+/** The game's page on RetroAchievements. */
+export function raGameLink(g: Pick<RaRecentGame, "GameID">): string | undefined {
+  return g.GameID && Number.isInteger(g.GameID) && g.GameID > 0 ? `https://retroachievements.org/game/${g.GameID}` : undefined;
 }
 
 /** One page of games, most recently played first. */
@@ -174,6 +169,7 @@ function row(ctx: RaContext, x: { g: RaRecentGame; minutes?: number }) {
     minutes_total: x.minutes,
     hours_total: hours(x.minutes),
     link: raGameLink(x.g),
+    image: raCover(x.g),
   });
 }
 
@@ -203,7 +199,7 @@ export const RA_TOOLS: LifeTool<RaContext>[] = [
     name: "recently_played",
     summary: "See what you played lately",
     description:
-      "Games the owner played lately on RetroAchievements, most recent first: game, console, when last played (local date and time), total time played in it (minutes_total and hours_total) and a link to the game. RetroAchievements keeps running totals, not sessions. Never achievements.",
+      "Games the owner played lately on RetroAchievements, most recent first: game, console, when last played (local date and time), total time played in it (minutes_total and hours_total), a link to the game and its cover image. RetroAchievements keeps running totals, not sessions. Never achievements.",
     inputSchema: { type: "object", properties: { limit: { type: "integer", minimum: 1, maximum: 50 } } },
     annotations: readOnly,
     run: recentlyPlayed,
@@ -212,7 +208,7 @@ export const RA_TOOLS: LifeTool<RaContext>[] = [
     name: "played_games",
     summary: "See when you last played",
     description:
-      "The owner's RetroAchievements games last played in a window, most recent first: game, console, last played (local date and time), total time played (minutes_total and hours_total), link. RetroAchievements only records the latest time each game was played, so a game played on 3 and 6 November shows once, on the 6th. Filter with date (one local day) or after/before.",
+      "The owner's RetroAchievements games last played in a window, most recent first: game, console, last played (local date and time), total time played (minutes_total and hours_total), link, cover image. RetroAchievements only records the latest time each game was played, so a game played on 3 and 6 November shows once, on the 6th. Filter with date (one local day) or after/before.",
     inputSchema: {
       type: "object",
       properties: {
