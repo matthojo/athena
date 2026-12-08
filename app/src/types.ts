@@ -698,6 +698,10 @@ export interface Connector {
   has_token: boolean;
   has_own_client: boolean;
   has_client_secret: boolean;
+  /** App sign-in: when the sign-in runs out, if known (ISO). */
+  sign_in_ends?: string;
+  /** `status_detail` is the source's own sentence on what you have to do: shown as written. */
+  detail_for_owner?: boolean;
   created_at: string;
   updated_at: string;
 }

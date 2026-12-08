@@ -11,10 +11,12 @@
  * Built only with h() and text nodes.
  */
 
+import "../styles/app-sign-in.css";
 import { h } from "../lib/dom";
 import { icons } from "./icons";
 import { ownClientName, type ConnectorPreset } from "#lib/connector-presets";
-import type { SetupGuideMeta } from "#lib/sources/types";
+import type { AppSignInMeta, SetupGuideMeta } from "#lib/sources/types";
+import { lastsWords, REMIND_DAYS } from "#lib/sources/app-sign-in";
 import { sourceOf } from "./account-panels";
 
 export interface SetupStep {
@@ -93,6 +95,74 @@ function fromPreset(preset: ConnectorPreset, fields: HTMLElement, redirect?: str
     heads_up: s.heads_up,
     steps: [...s.steps.map((x) => ({ title: x.title, sub: x.sub, open: x.open, copy: x.copyRedirect ? redirect : undefined })), { title: s.paste.title, sub: s.paste.sub, fields }],
   };
+}
+
+/** A source that signs in with a code from its website (lib/sources/app-sign-in.ts), or null. */
+export function appSignInOf(presetId: string): AppSignInMeta | null {
+  return sourceOf(presetId)?.appSignIn ?? null;
+}
+
+/** How to get the code, with the paste box in its step (or a last "Paste it here"). Null for any other source. */
+export function appSignInGuide(preset: ConnectorPreset, field: HTMLElement): SetupGuide | null {
+  const a = appSignInOf(preset.id);
+  if (!a) return null;
+  const f = () => field;
+  return fromGuide({ steps: a.steps }, { id: f, secret: f, both: f, key: f });
+}
+
+/**
+ * Show beside a code box that's hidden like a password, to check a paste before it's sent. Put it right after the
+ * input, in the same .prop__control. Shown, the code is in a fixed-width face (0 and O, l and 1 look different), and
+ * when it's longer than the box, the whole of it wraps underneath, so a phone can check every character.
+ */
+export function showToggle(input: HTMLInputElement, what: string): { el: HTMLButtonElement; hide: () => void } {
+  if (!input.id) input.id = `code-${Math.random().toString(36).slice(2, 8)}`;
+  input.classList.add("code-input");
+  // Its name follows its words ("Show code", "Hide code"), so what's said and what's seen agree.
+  const b = h("button", { class: "code-show", type: "button", "aria-controls": input.id, "aria-label": `Show ${what}` }, "Show") as HTMLButtonElement;
+  // The input itself is read out once shown: the wrapped copy is for eyes only.
+  const peek = h("span", { class: "code-peek", "aria-hidden": "true", hidden: true });
+  const fit = () => {
+    peek.textContent = input.value;
+    peek.hidden = input.type === "password" || !input.value || input.scrollWidth <= input.clientWidth;
+  };
+  const set = (shown: boolean) => {
+    input.type = shown ? "text" : "password";
+    b.textContent = shown ? "Hide" : "Show";
+    b.setAttribute("aria-label", `${shown ? "Hide" : "Show"} ${what}`);
+    b.classList.toggle("is-shown", shown);
+    if (!peek.isConnected) b.after(peek);
+    fit();
+  };
+  b.addEventListener("click", () => set(input.type === "password"));
+  input.addEventListener("input", fit);
+  return { el: b, hide: () => set(false) };
+}
+
+/** The "App sign-in" badge. */
+export const appSignInBadge = (): HTMLElement => h("span", { class: "badge app-sign-in__badge" }, icons.key(), "App sign-in");
+
+/** "Lasts about 2 months. Athena reminds you a week before it ends, and on the day." Null when the service doesn't say. */
+export function lastsLine(a: AppSignInMeta): string | null {
+  return a.lastsDays ? `Lasts about ${lastsWords(a.lastsDays)}. ${REMINDS}` : null;
+}
+
+/** When Athena reminds you (lib/proactive/sign-in.ts): a week before the sign-in ends, and on the day. */
+export const REMINDS = `Athena reminds you ${REMIND_DAYS === 7 ? "a week" : `${REMIND_DAYS} days`} before it ends, and on the day.`;
+
+/**
+ * What App sign-in means, where the owner meets it (connecting, and the account's page): the badge, the source's one
+ * sentence on what they take on, and how long a sign-in lasts. `until` replaces the last line with the account's own.
+ */
+export function appSignInNote(a: AppSignInMeta, until?: HTMLElement | null): HTMLElement {
+  const lasts = until === undefined ? lastsLine(a) : null;
+  return h(
+    "div",
+    { class: "app-sign-in" },
+    appSignInBadge(),
+    h("p", { class: "app-sign-in__owner" }, a.owner),
+    until ?? (lasts ? h("p", { class: "app-sign-in__lasts" }, icons.clock(), h("span", {}, lasts)) : null)
+  );
 }
 
 /** How a service's keys start, so a wrong paste is caught before it's sent. */

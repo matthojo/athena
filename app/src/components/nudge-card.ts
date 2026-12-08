@@ -1,6 +1,7 @@
 /**
  * Nudges Athena starts, as cards (lib/proactive/): a line on what it noticed,
- * one tap into Ask with it ready to talk about, "Why am I seeing this?" with
+ * one tap into Ask with it ready to talk about (or, for a nudge with its own
+ * link, such as a sign-in reminder, straight to that page), "Why am I seeing this?" with
  * the plain evidence, and "Fewer like this" to mute the rule for 30 days.
  * A day plan's moves and a week plan's parts apply right from the card,
  * each with Undo. Nothing here sends anything to anyone.
@@ -11,6 +12,7 @@ import { icons } from "./icons";
 import { openSheet } from "./sheet";
 import { showToast } from "./toast";
 import { openAskOnNudge } from "../lib/ask-nudge";
+import { nudgeLink, openLabel } from "../lib/nudge-link";
 import { dismissNudge, fetchNudges, markNudgeApplied, muteRule, unmuteRule, type AppNudge, type NudgeAction } from "../db/nudges";
 import { RULES, ruleInfo } from "../lib/nudge-rules";
 import { NO_DRIVE_TIME } from "#lib/proactive/types";
@@ -51,11 +53,18 @@ export function askAbout(n: AppNudge): void {
   openAskOnNudge(n);
 }
 
+/** What tapping a nudge does: follow its own link when it has one (a sign-in reminder's account), else Ask on it. */
+export function openNudge(n: AppNudge): void {
+  const link = nudgeLink(n);
+  if (link) location.hash = link;
+  else askAbout(n);
+}
+
 /** "Why am I seeing this?": the evidence, then the way to see fewer. */
 export function openWhy(n: AppNudge, opts: { onMuted?: () => void } = {}): void {
   const rule = ruleOf(n);
   const fewer = h("button", { class: "btn btn--soft", type: "button" }, "Fewer like this") as HTMLButtonElement;
-  const ask = h("button", { class: "btn btn--primary", type: "button" }, n.thread_id ? "Open it" : "Ask about it");
+  const ask = h("button", { class: "btn btn--primary", type: "button" }, openLabel(n));
   // Leave by on an estimate: the way to real journey times (Sources → Places and travel).
   const planner =
     n.rule === "leave_by" && n.why.some((l) => l.startsWith("This is an estimate")) ? h("a", { class: "acct-link", href: "#/settings/sources?add=travel" }, "Add a journey planner")
@@ -75,7 +84,7 @@ export function openWhy(n: AppNudge, opts: { onMuted?: () => void } = {}): void 
   const sheet = openSheet({ title: "Why am I seeing this?", label: "Why am I seeing this?", body });
   ask.addEventListener("click", () => {
     sheet.close();
-    askAbout(n);
+    openNudge(n);
   });
   planner?.addEventListener("click", () => sheet.close());
   fewer.addEventListener("click", async () => {
@@ -149,7 +158,7 @@ export function nudgeCard(n: AppNudge, opts: { onGone: () => void }): HTMLElemen
   const repeats = headline(n, rule) !== n.title;
   const open = h(
     "button",
-    { class: "nudge-card__open", type: "button", "aria-label": `${repeats ? `${rule.name}: ${n.body}` : n.title}. ${n.thread_id ? "Open it" : "Ask about it"}` },
+    { class: "nudge-card__open", type: "button", "aria-label": `${repeats ? `${rule.name}: ${n.body}` : n.title}. ${openLabel(n)}` },
     leadTile(n),
     h(
       "span",
@@ -159,11 +168,11 @@ export function nudgeCard(n: AppNudge, opts: { onGone: () => void }): HTMLElemen
       h("span", { class: "nudge-card__body" }, n.body)
     )
   );
-  open.addEventListener("click", () => askAbout(n));
+  open.addEventListener("click", () => openNudge(n));
   const why = h("button", { class: "btn btn--ghost btn--sm nudge-card__why", type: "button" }, "Why am I seeing this?");
   why.addEventListener("click", () => openWhy(n, { onMuted: opts.onGone }));
-  const ask = h("button", { class: "btn btn--soft btn--sm", type: "button" }, n.thread_id ? "Open it" : "Ask about it", icons.arrowRight());
-  ask.addEventListener("click", () => askAbout(n));
+  const ask = h("button", { class: "btn btn--soft btn--sm", type: "button" }, openLabel(n), icons.arrowRight());
+  ask.addEventListener("click", () => openNudge(n));
   const close = h("button", { class: "icon-btn icon-btn--sm icon-btn--ghost nudge-card__close", type: "button", "aria-label": `Dismiss: ${n.title}` }, icons.close());
   const card = h("article", { class: "card nudge-card", "data-rule": n.rule, "data-id": n.id }, open, close);
   close.addEventListener("click", () => {

@@ -2,7 +2,7 @@
 // What the Sources screens read: plain-words run errors, saved counts, reusable own clients, manual schedules.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blockedRunError, computeNextRun, ownClientFamily, ownClientsSummary, savedCount, type Connector } from "./connectors";
+import { blockedRunError, computeNextRun, ownClientFamily, ownClientsSummary, ownerDetail, savedCount, storedDetail, type Connector } from "./connectors";
 
 test("a blocked run says which account, in plain words", () => {
   assert.equal(blockedRunError([{ name: "Personal Gmail", auth_type: "oauth", signedOut: true }]), "Personal Gmail is signed out");
@@ -91,4 +91,11 @@ test("manual collections never get a next run, whatever enabled says", () => {
     assert.equal(computeNextRun({ schedule: "manual", run_at: "07:00", every_hours: null, enabled }, after, "Europe/London"), null);
   }
   assert.ok(computeNextRun({ schedule: "daily", run_at: "07:00", every_hours: null, enabled: true }, after, "Europe/London"));
+});
+
+test("a source's own words for the owner keep their mark in storage, and come back as written", () => {
+  const said = "This account has no Example Arcade profile yet. Make one on example.com, then sign in again.";
+  assert.deepEqual(ownerDetail(storedDetail(said, true)), { status_detail: said, detail_for_owner: true });
+  assert.deepEqual(ownerDetail(storedDetail("Sign in again")), { status_detail: "Sign in again" });
+  assert.equal(storedDetail("", true), "");
 });

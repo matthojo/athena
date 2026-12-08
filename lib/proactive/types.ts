@@ -59,8 +59,10 @@ export interface Nudge {
   actions: NudgeAction[];
   /** A routine's run: the Ask conversation it kept, which the card and push open. */
   thread_id?: string;
-  /** Where the card and its push open instead of Ask: a Team run's post in Team chat (`/#/team/chat/<post>`). */
+  /** Where the card and its push open instead of Ask: a Team run's post in Team chat (`/#/team/chat/<post>`), an account's page. */
   url?: string;
+  /** The card's button for `url`, when it's more than "Open it": "Sign in again". */
+  url_label?: string;
   /** A Team assistant's run: who it's from, for the "From <Name>" card's avatar. */
   assistant?: { id: string; name: string; avatar: AvatarSpec };
   /** When it stops being useful (a card leaves Home, a late push isn't sent). */
@@ -121,6 +123,8 @@ export interface ProactiveInput {
   closed: Set<string>;
   /** Life admin renewals with a date in the next while, for Due soon (due.ts). Never a registration. */
   dues?: DueInput[];
+  /** Accounts signed in with App sign-in whose end is known, for the week-before reminder (sign-in.ts). */
+  signIns?: import("./sign-in").SignInInput[];
   /** Something to watch tonight: whether the evening is clear, and picks from the owner's own list (lib/watch-tonight.ts). */
   tonight?: { free: boolean; picks: import("../watch-tonight").WatchPick[] };
 }

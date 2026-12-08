@@ -19,7 +19,11 @@ import { connectorLogo } from "./brand-logo";
 import { plural, relativeTime } from "../lib/format";
 import { checkConnector, deleteConnector, updateConnector } from "../db/api";
 import { checkTools, openEditAccount, openRenameAccount, signInWhere, startSignIn } from "./connector-forms";
-import { keyGuide, keyShape, setupBlock } from "./setup-steps";
+import { appSignInGuide, appSignInNote, appSignInOf, REMINDS, showToggle, keyGuide, keyShape, setupBlock } from "./setup-steps";
+import { signInStanding } from "#lib/sources/app-sign-in";
+import { ownProblem, type AccountProblem } from "../lib/account-problem";
+import { calendarDate, inDays } from "../lib/format";
+import { deviceZone, localToday } from "../lib/time";
 import { openConnected, type ConnectedContext } from "./account-connected";
 import { lastImportTitle, serverImportTitle, type ImportLine } from "../lib/youtube-import-memo";
 import { calendarsGroup } from "./calendar-picker";
@@ -87,14 +91,7 @@ function permSelect(label: string, options: Array<[string, string, boolean?]>, v
 
 // ---------- Account ----------
 
-/** What's wrong with an account, worded for you, and the one thing that fixes it. */
-export interface AccountProblem {
-  kind: "finish" | "signin" | "permission" | "admin" | "secret" | "client" | "key" | "settings" | "down" | "fix";
-  title: string;
-  line: string;
-  /** The fix button's words; null when the fix is inline (a key or secret field) or there's nothing to press. */
-  button: string | null;
-}
+export type { AccountProblem };
 
 const CLIENT_SECRET_EXPIRED = /client secret has expired|secret keys? .*expired|AADSTS7000222/i;
 const CLIENT_REFUSED = /can't find an app with that client ID|refused Athena's app|only accepts accounts from its own organisation|invalid_client|unauthorized_client|AADSTS(7000215|700016|50194|700054)/i;
@@ -109,6 +106,11 @@ export function accountProblem(c: Connector, usedBy: string[] = []): AccountProb
   const detail = c.status_detail || "";
   const waiting = usedBy.length ? ` ${usedBy.length > 1 ? `${usedBy[0]} and ${usedBy.length - 1} more are` : `${usedBy[0]} is`} waiting on it.` : "";
   if (c.status === "pending") return { kind: "finish", title: `Finish connecting ${c.name}`, line: "Sign in so Athena can read it.", button: `Sign in to ${where}` };
+  // App sign-in (lib/sources/app-sign-in.ts): the service ended it. Signing in again here keeps the account and its history.
+  if (c.status === "needs_auth" && c.auth_type === "token" && appSignInOf(c.provider))
+    return (
+      ownProblem(c, { where, waiting, appSignIn: true }) ?? { kind: "again", title: `Sign in to ${serviceLabel(c)} again`, line: `${serviceLabel(c)} ended Athena's sign-in. Everything it read is kept.${waiting}`, button: null }
+    );
   if (/IT admin/i.test(detail)) return { kind: "admin", title: "Needs your IT admin", line: `Your organisation has to approve Athena first. Ask your IT admin, then sign in again.`, button: `Sign in to ${where}` };
   if (CLIENT_SECRET_EXPIRED.test(detail)) return { kind: "secret", title: `Your ${where} secret expired`, line: `Make a new one and paste it here.${waiting}`, button: null };
   if (CLIENT_REFUSED.test(detail))
@@ -126,6 +128,9 @@ export function accountProblem(c: Connector, usedBy: string[] = []): AccountProb
     return { kind: "settings", title: `Athena can't read ${c.name}`, line: `${detail.replace(/under Edit/g, "in Sign-in settings")}${waiting}`, button: "Sign-in settings" };
   if (c.status === "needs_auth" && c.auth_type === "token" && /app-specific password/i.test(detail))
     return { kind: "key", title: "Apple turned down the password", line: `Make a new app-specific password and paste it here.${waiting}`, button: null };
+  // The source's own words on what you have to do (no profile yet, a parent's say-so): as written, with the usual fix.
+  const own = ownProblem(c, { where, waiting, appSignIn: false });
+  if (own) return own;
   if (c.status === "needs_auth" && c.auth_type === "token") return { kind: "key", title: `${c.name}'s key stopped working`, line: `Paste a new one.${waiting}`, button: null };
   if (c.status === "needs_auth" && c.oauth?.grant === "client_credentials") return { kind: "settings", title: `${c.name} can't get access`, line: "Check its client ID, secret and scope.", button: "Sign-in settings" };
   if (/HTTP 403|allow every permission|missing permission|permission/i.test(detail) && c.status === "needs_auth") {
@@ -359,14 +364,113 @@ export function accountDetail(c: Connector, ctx: DetailContext): DetailView {
     return group("What Athena uses it for", h("div", { class: "card empty empty--compact" }, h("p", { class: "empty__title" }, live.added.title), h("p", { class: "empty__sub" }, `${live.added.sentence} ${live.foot}`)));
   }
 
+  // ----- App sign-in (lib/sources/app-sign-in.ts) -----
+
+  const appSign = c.auth_type === "token" ? appSignInOf(c.provider) : null;
+  const standing = appSign ? signInStanding(c.sign_in_ends, localToday(), deviceZone()) : null;
+  const endsOn = standing && standing.state !== "fine" ? calendarDate(standing.day) : c.sign_in_ends ? calendarDate(localToday(new Date(c.sign_in_ends))) : null;
+
+  /** The steps to get a new code, its box and Sign in: the account, its settings and its history stay as they are. */
+  function signInAgainFix(): HTMLElement {
+    const a = appSign!;
+    const label = serviceLabel(c);
+    const input = h("input", { class: "prop__input", type: "password", autocomplete: "off", spellcheck: "false", placeholder: "Paste it here", "aria-label": `${label} ${a.paste.toLowerCase()}` }) as HTMLInputElement;
+    const show = showToggle(input, a.paste.toLowerCase());
+    const state = h("p", { class: "acct-key__state", role: "status" });
+    const save = h("button", { class: "btn btn--primary btn--block acct-problem__save", type: "button" }, "Sign in") as HTMLButtonElement;
+    const say = (text: string, warn = false) => {
+      state.className = `acct-key__state${warn ? " acct-key__state--warn" : ""}`;
+      state.textContent = text;
+    };
+    const field = h(
+      "div",
+      { class: "acct-key" },
+      h("div", { class: "card card--flush fields acct-problem__field" }, h("div", { class: "prop" }, h("label", { class: "prop__label", for: input.id }, a.paste), h("span", { class: "prop__control" }, input, show.el))),
+      state
+    );
+    async function submit() {
+      const v = input.value.trim();
+      if (!v) {
+        input.focus();
+        return;
+      }
+      save.disabled = true;
+      say(`Signing in to ${label}…`);
+      try {
+        // The server swaps the code for a new sign-in before anything is saved: a bad paste changes nothing.
+        await updateConnector(c.id, { token: v });
+      } catch (err) {
+        say(errorText(err, "Couldn't sign in."), true);
+        save.disabled = false;
+        input.select();
+        return;
+      }
+      try {
+        await checkConnector(c.id);
+      } catch {
+        say(`${label} didn't accept that sign-in. Get a new ${a.paste.toLowerCase()} and paste it straight away.`, true);
+        save.disabled = false;
+        return;
+      }
+      showToast(`Signed in to ${label} again`, { icon: "check" });
+      await ctx.reload();
+    }
+    save.addEventListener("click", () => void submit());
+    input.addEventListener("keydown", (e) => e.key === "Enter" && (e.preventDefault(), void submit()));
+    // No sign-in on paste: Show is there to check the code first, then Sign in sends it.
+    return h("div", { class: "app-sign-in__fix" }, setupBlock(appSignInGuide(preset, field)!), save);
+  }
+
+  /** "Sign in again" that opens the steps in place, and puts the cursor where the code goes once they're open. */
+  function openFixButton(label: string, primary: boolean): HTMLElement {
+    const b = h("button", { class: `btn ${primary ? "btn--primary" : "btn--soft"} btn--sm acct-problem__btn app-sign-in-again`, type: "button", "aria-expanded": "false" }, label) as HTMLButtonElement;
+    b.addEventListener("click", () => {
+      const fix = signInAgainFix();
+      b.replaceWith(fix);
+      fix.querySelector<HTMLElement>("a, input")?.focus({ preventScroll: true });
+      fix.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    });
+    return b;
+  }
+
+  /** A week before the sign-in runs out: calm, with Sign in again. Not a problem: everything still works. */
+  function endingBox(): HTMLElement | null {
+    if (!appSign || problem || standing?.state !== "ending") return null;
+    const label = serviceLabel(c);
+    return h(
+      "section",
+      { class: "acct-problem acct-problem--info app-sign-in-soon", "aria-labelledby": `acct-soon-${c.id}` },
+      h("span", { class: "acct-problem__icon" }, icons.clock()),
+      h(
+        "div",
+        { class: "acct-problem__body" },
+        h("h3", { class: "acct-problem__title", id: `acct-soon-${c.id}` }, `Sign in again by ${endsOn}`),
+        h("p", { class: "acct-problem__line" }, `${label} ends Athena's sign-in ${inDays(standing.days)}. Sign in again now so Athena keeps reading it.`)
+      ),
+      h("div", { class: "acct-problem__fix" }, openFixButton("Sign in again", true))
+    );
+  }
+
+  /** What App sign-in means for this account, and until when it's signed in. */
+  function signInGroup(): HTMLElement | null {
+    if (!appSign || (problem && problem.kind !== "again")) return null;
+    // Signed out: the box above has the steps, so this only says what App sign-in is.
+    if (problem) return group("Sign-in", appSignInNote(appSign, null));
+    const until = endsOn
+      ? h("p", { class: "app-sign-in__lasts" }, icons.clock(), h("span", {}, `Signed in until ${endsOn}. ${REMINDS}`))
+      : h("p", { class: "app-sign-in__lasts" }, icons.clock(), h("span", {}, `Signed in. When ${serviceLabel(c)} ends it, this page says so.`));
+    return group("Sign-in", appSignInNote(appSign, until), standing?.state === "ending" ? null : h("div", { class: "acct-fold__row" }, openFixButton("Sign in again", false)));
+  }
+
   // ----- The problem, with its fix -----
 
   function problemBox(p: AccountProblem): HTMLElement {
     const tone = p.kind === "down" ? "info" : "warn";
     const fix = h("div", { class: "acct-problem__fix" });
-    const icon = p.kind === "down" ? icons.wifiOff() : p.kind === "key" || p.kind === "secret" ? icons.key() : p.kind === "admin" ? icons.shield() : icons.plug();
+    const icon = p.kind === "down" ? icons.wifiOff() : p.kind === "key" || p.kind === "secret" || p.kind === "again" ? icons.key() : p.kind === "admin" ? icons.shield() : icons.plug();
 
-    if (p.kind === "key" || p.kind === "secret") {
+    if (p.kind === "again") fix.append(signInAgainFix());
+    else if (p.kind === "key" || p.kind === "secret") {
       // Paste the new key or secret right here.
       const input = h("input", { class: "prop__input", type: "password", autocomplete: "off", spellcheck: "false", placeholder: "Paste it here", "aria-label": p.kind === "key" ? (preset.username ? "New app-specific password" : `New ${serviceLabel(c)} key`) : `New ${where} client secret` }) as HTMLInputElement;
       const state = h("p", { class: "acct-key__state", role: "status" });
@@ -778,7 +882,7 @@ export function accountDetail(c: Connector, ctx: DetailContext): DetailView {
 
   // ----- Technical details -----
 
-  const authLabel = c.auth_type === "token" ? "Key" : c.auth_type === "none" ? "None" : cc ? "OAuth · client credentials" : c.has_own_client ? "OAuth · your own client" : "OAuth";
+  const authLabel = appSign ? "App sign-in" : c.auth_type === "token" ? "Key" : c.auth_type === "none" ? "None" : cc ? "OAuth · client credentials" : c.has_own_client ? "OAuth · your own client" : "OAuth";
   const hostOf = (u: string) => {
     try {
       return new URL(u).host;
@@ -813,7 +917,8 @@ export function accountDetail(c: Connector, ctx: DetailContext): DetailView {
         c.scope ? fact("Scope", h("span", { class: "prop__mono" }, c.scope.replace(/https:\/\/www\.googleapis\.com\/auth\//g, ""))) : null,
         fact("Added", relativeTime(c.created_at)),
         c.tools_checked_at ? fact("Last checked", relativeTime(c.tools_checked_at)) : null,
-        c.status_detail && problem ? fact("Last message", h("span", { class: "prop__mono" }, c.status_detail)) : null
+        // The source's own words are already the problem's line.
+        c.status_detail && problem && !c.detail_for_owner ? fact("Last message", h("span", { class: "prop__mono" }, c.status_detail)) : null
       ),
       settingsBtn ? h("div", { class: "acct-fold__row" }, settingsBtn) : null
     )
@@ -859,8 +964,9 @@ export function accountDetail(c: Connector, ctx: DetailContext): DetailView {
       problem || importOnly ? null : statusLine("good", workingText(c)),
       custom && c.server_info.description ? h("p", { class: "conn-hero__about" }, c.server_info.description) : null
     ),
-    problem ? problemBox(problem) : null,
+    problem ? problemBox(problem) : endingBox(),
     importOnly ? null : usedByGroup(),
+    signInGroup(),
     whatCameFrom({ account: c.id }, c.name),
     ...accountPanels(source, "reads").map(panel),
     // A live source (OpenSky, Google Maps routes, TfL, National Rail: their manifests) has no tools: say what it's for.

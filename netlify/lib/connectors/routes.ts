@@ -82,6 +82,7 @@ import {
 } from "#lib/connector-presets";
 import { isMicrosoftProvider } from "#sources/_shared/microsoft/preset";
 import { directFor } from "./direct";
+import { appSignInSource, signInWithPaste } from "./app-sign-in";
 import { disconnectConnector } from "./revoke";
 import { LifeApiError } from "./lifelog-b-http";
 import { forgetBackfill } from "./money-sync";
@@ -190,6 +191,8 @@ async function createFromBody(b: Record<string, unknown>) {
   const secrets: ConnectorSecrets = {};
   const token = str(b, "token")?.trim();
   if (authType === "token") secrets.token = token;
+  // App sign-in (lib/sources/app-sign-in.ts): the pasted code, swapped for the service's own tokens before anything is saved.
+  if (authType === "token" && appSignInSource(preset.id)) Object.assign(secrets, await signInWithPaste(preset.id, token));
   // A key that goes with a username (an Apple ID): both sealed together, or both copied from another account.
   if (authType === "token" && preset.username) Object.assign(secrets, await usernameAndKey(b, preset.id, token));
   // A key with a client and token URL (DVSA's MOT History): all four sealed together.
@@ -353,6 +356,8 @@ async function patchConnector(id: string, b: Record<string, unknown>) {
   if (!connector) throw new AthenaInputError("Account not found", 404);
   const route = googleRoute(b, connector.provider, connector.auth_type);
   const token = str(b, "token")?.trim();
+  // App sign-in: signing in again swaps the new code for tokens; the account, its settings and its history stay.
+  const signedIn = token && connector.auth_type === "token" && appSignInSource(connector.provider) ? await signInWithPaste(connector.provider, token) : undefined;
   // A new username (Apple ID) for a service that takes one with its key; sealed with it.
   const username = connector.auth_type === "token" && presetFor(connector.provider).username ? str(b, "username")?.trim() : undefined;
   if (username && username.length > 200) throw new AthenaInputError("That username is too long");
@@ -403,7 +408,8 @@ async function patchConnector(id: string, b: Record<string, unknown>) {
       await setConnectorStatus(other, "pending", "New token saved. Check tools to confirm it works");
     }
     await updateConnectorSecrets(id, (s) => {
-      if (token) s.token = token;
+      if (signedIn) Object.assign(s, signedIn);
+      else if (token) s.token = token;
       if (username) s.username = username;
       if (creds) Object.assign(s, creds);
       else if (clientId) s.ownClient = { client_id: clientId, client_secret: clientSecret || undefined };
@@ -424,7 +430,7 @@ async function patchConnector(id: string, b: Record<string, unknown>) {
       // Client credentials hold no refresh token: drop the access token so the next one asks for the new scope.
       if (scopeChanged && connector.oauth?.grant === "client_credentials") delete s.tokens;
     });
-    if (token || username) await setConnectorStatus(id, "pending", "New token saved. Check tools to confirm it works");
+    if (token || username) await setConnectorStatus(id, "pending", signedIn ? "Signed in again. Check tools to confirm it works" : "New token saved. Check tools to confirm it works");
     if (signOut) await setConnectorStatus(id, "needs_auth", "OAuth settings changed. Sign in again");
   }
   // Gmail and Google Calendar: switching between Google's APIs and its MCP server keeps the sign-in

@@ -1,0 +1,135 @@
+/*
+ * App sign-in (lib/sources/app-sign-in.ts): the badge and the note that says what the owner takes on
+ * (components/setup-steps.ts appSignInNote), on the connect form and the account's page.
+ */
+
+.app-sign-in {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-xs);
+  padding: var(--space-sm) var(--space-md) var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--sunken);
+}
+
+.app-sign-in__badge {
+  gap: var(--space-3xs);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.app-sign-in__badge svg {
+  width: 12px;
+  height: 12px;
+  color: var(--ink-2);
+}
+
+.app-sign-in__owner {
+  font-size: var(--text-small);
+  line-height: var(--leading-body);
+  color: var(--ink);
+  text-wrap: pretty;
+}
+
+.app-sign-in__lasts {
+  display: flex;
+  gap: var(--space-xs);
+  font-size: var(--text-small);
+  line-height: var(--leading-body);
+  color: var(--ink-2);
+}
+
+.app-sign-in__lasts svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: var(--space-3xs);
+}
+
+/* The steps to sign in again, opened in place on the account's page. */
+.app-sign-in__fix {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  width: 100%;
+}
+
+.app-sign-in + .acct-fold__row {
+  margin-top: var(--space-2xs);
+}
+
+/* Sources: "Sign-in ends in 5 days" on the account's row, in the last week. Calm text; the dot says it's coming. */
+.src-word--soon {
+  color: var(--ink-2);
+}
+
+.src-word--soon .src-word__dot {
+  background: var(--warn);
+  opacity: 1;
+}
+
+/* Show / Hide beside the code box (components/setup-steps.ts showToggle). A quiet word, a full-size target. */
+.code-show {
+  flex: none;
+  min-width: 56px;
+  min-height: 44px;
+  margin-right: calc(-1 * var(--space-2xs));
+  padding: 0 var(--space-xs);
+  border-radius: var(--radius-xs);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  color: var(--accent-ink);
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .code-show:hover {
+    background-color: var(--sunken);
+  }
+}
+
+.code-show:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.code-show.is-shown {
+  color: var(--ink-2);
+}
+
+/* The code box: a short label column, so a phone has room for the code. */
+.prop:has(> .prop__control > .code-show) {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-sm);
+}
+
+.code-input[type="text"] {
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  letter-spacing: 0.02em;
+}
+
+/* The whole code, wrapped under the box, when it's longer than the box: a soft panel lined up with the box's text. */
+.code-peek {
+  flex-basis: 100%;
+  margin: 0 0 var(--space-2xs) calc(-1 * var(--space-xs-sm));
+  padding: var(--space-xs) var(--space-xs-sm);
+  border-radius: var(--radius-xs);
+  background: var(--sunken);
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  line-height: var(--leading-body);
+  letter-spacing: 0.02em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.prop:has(.code-peek:not([hidden])) {
+  align-items: start;
+}
+
+.prop:has(.code-peek:not([hidden])) > .prop__label {
+  padding-top: var(--space-xs-sm);
+}

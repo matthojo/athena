@@ -645,8 +645,12 @@ function mountShell() {
     if (openCheckinLink()) return;
     const hash = location.hash;
     const next = parseRoute(hash);
-    // The same page (a folder, tag or Untagged counts as a page of its own): only a template link to open.
-    if (routeHash(next) === routeHash(route)) return openTemplateLink(hash);
+    // The same page (a folder, tag or Untagged counts as a page of its own): only a template link to open,
+    // or Sources at an account (a sign-in reminder tapped while it's showing), which it opens, tidying the address.
+    if (routeHash(next) === routeHash(route)) {
+      if (next.view === "settings" && noteSourcesAsk(hash)) history.replaceState(history.state, "", routeHash(route));
+      return openTemplateLink(hash);
+    }
     route = next;
     withTransition(() => render());
     openDeepLink(route);
