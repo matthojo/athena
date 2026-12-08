@@ -59,6 +59,8 @@ export default defineSource({
   ask: { tools: ["recently_played", "played_games"], kind: "game", item: () => "game" },
   activity: "the games you played",
   help: "Athena reads how long each game was played each day, from Nintendo Switch Parental Controls. Set up Parental Controls and link your console first: without it, Nintendo keeps no daily play time. Athena never changes your settings, and never reads friends or messages. Nintendo can change how this works without notice.",
+  // The link "Select this person" holds: checked as it's pasted (./adapter.ts sessionCodeOf says more on the server).
+  app: { keyShape: { test: /^\s*npf54789befb391a838:\/\/auth#\S*session_token_code=/i, hint: "Copy the link on “Select this person”. It starts with npf." } },
   appSignIn: {
     elsewhere: [NO_CONSOLE],
     owner: "Nintendo can change how this works without notice. If it does, reading stops until Athena is updated.",

@@ -118,6 +118,15 @@ test("start: a new proof and state for every sign-in, kept apart from the link",
   assert.notEqual(a.keep.state, b.keep.state);
 });
 
+test("paste check: the shape of the link from Select this person, before it's sent", () => {
+  const shape = manifest.app!.keyShape!;
+  assert.ok(shape.test.test(LINK));
+  assert.ok(shape.test.test(`  ${LINK}\n`));
+  assert.ok(!shape.test.test("https://accounts.nintendo.com/connect/1.0.0/authorize?x=1"));
+  assert.ok(!shape.test.test("npf54789befb391a838://auth#session_state=abc"));
+  assert.match(shape.hint, /Select this person/);
+});
+
 test("the link: the code from Select this person; the page's address or a cut link says what to paste instead", () => {
   assert.deepEqual(sessionCodeOf(LINK), { code: CODE, state: "xyz" });
   assert.throws(() => sessionCodeOf("https://accounts.nintendo.com/connect/1.0.0/authorize?x=1"), /address of Nintendo's page/);

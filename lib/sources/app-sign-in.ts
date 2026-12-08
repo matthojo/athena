@@ -85,6 +85,17 @@ export class SignInAgain extends Error {
   }
 }
 
+/**
+ * The account is flagged with one of its source's `elsewhere` sentences (no console linked): the sign-in still works,
+ * so the hourly check keeps trying it and clears the flag once a read succeeds.
+ */
+export function waitsElsewhere(
+  c: { status: string; status_detail?: string | null; detail_for_owner?: boolean },
+  elsewhere: readonly string[] | undefined,
+): boolean {
+  return c.status === "needs_auth" && !!c.detail_for_owner && !!elsewhere?.includes((c.status_detail ?? "").trim());
+}
+
 /** Days before the sign-in runs out that Athena reminds the owner. */
 export const REMIND_DAYS = 7;
 

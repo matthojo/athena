@@ -65,3 +65,14 @@ test("how long a sign-in lasts, in words", () => {
   assert.equal(lastsWords(365), "a year");
   assert.equal(lastsWords(1), "a day");
 });
+
+test("an account flagged with a sentence its source fixes elsewhere is still checked; any other flag isn't", async () => {
+  const { waitsElsewhere } = await import("./app-sign-in");
+  const said = "Link a console in Example Arcade's app, then check again.";
+  const c = { status: "needs_auth", status_detail: said, detail_for_owner: true };
+  assert.equal(waitsElsewhere(c, [said]), true);
+  assert.equal(waitsElsewhere({ ...c, detail_for_owner: false }, [said]), false);
+  assert.equal(waitsElsewhere({ ...c, status_detail: "Example Arcade ended Athena's sign-in." }, [said]), false);
+  assert.equal(waitsElsewhere({ ...c, status: "connected" }, [said]), false);
+  assert.equal(waitsElsewhere(c, undefined), false);
+});
