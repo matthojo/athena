@@ -60,8 +60,10 @@ export async function openItem(open: { kind: string; id: string }): Promise<bool
         else gone();
         return true;
       }
+      const { periodId } = await import("#lib/games");
+      const period = periodId(open.id);
       try {
-        localStorage.setItem("athena.games.period", open.id);
+        if (period) localStorage.setItem("athena.games.period", period);
       } catch {
         // Private mode: the page opens on this month.
       }

@@ -212,6 +212,14 @@ const YEAR = /^\d{4}$/;
 /** The period a page opens on before the owner picks one. */
 export const DEFAULT_PERIOD = "month";
 
+const PERIOD_IDS = ["week", "month", "year", "all"] as const;
+/** A period id worth keeping on this device: one of the fixed ones or a year, rebuilt from scratch; anything else is null. */
+export function periodId(v: string | null | undefined): string | null {
+  const known = PERIOD_IDS.find((p) => p === v);
+  if (known) return known;
+  return v && YEAR.test(v) ? String(Number(v)) : null;
+}
+
 /** A period id as asked for, checked against today. Unknown ids fall back to this month. Weeks start on Monday. */
 export function resolvePeriod(id: string | null | undefined, today: string): GamesPeriod {
   const y = today.slice(0, 4);

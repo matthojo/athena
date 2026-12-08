@@ -32,7 +32,7 @@ import { platformMark } from "../components/platform-mark";
 import { openAsk } from "../lib/open-ask";
 import { dayHref } from "../lib/day-link";
 import { loadGame, loadGames, type GameDetail, type GamesData, type GamesDay, type GameStat, type GamesPoint, type PlatformStat } from "../db/games";
-import { bucketLabel, DEFAULT_PERIOD, duration, historyNote, sinceWords, spokenDuration } from "#lib/games";
+import { bucketLabel, DEFAULT_PERIOD, duration, historyNote, periodId, sinceWords, spokenDuration } from "#lib/games";
 import { monthWord } from "#lib/music";
 import type { ViewId } from "../components/nav";
 import { locale as ownerLocale } from "#lib/region";
@@ -46,8 +46,10 @@ const read = () => {
   }
 };
 const keep = (v: string) => {
+  const id = periodId(v);
+  if (!id) return;
   try {
-    localStorage.setItem(PERIOD_KEY, v);
+    localStorage.setItem(PERIOD_KEY, id);
   } catch {
     // Private mode: kept until the page reloads.
   }

@@ -3,7 +3,7 @@
 // span before, platforms from the source's name, the timeline and its takeaway, one game's sheet.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildGames, duration, gameDetail, gameOfRefId, gameRefId, historyNote, platformName, previousSpan, resolvePeriod, sinceWords, spokenDuration, startsFresh, type GameRow } from "./games";
+import { buildGames, duration, gameDetail, gameOfRefId, gameRefId, historyNote, periodId, platformName, previousSpan, resolvePeriod, sinceWords, spokenDuration, startsFresh, type GameRow } from "./games";
 
 const TODAY = "2026-12-09"; // a Wednesday
 const row = (date: string, title: string | null, minutes: number | null, source = "steam", art: GameRow["art"] = null): GameRow => ({ date, source, title, minutes, art });
@@ -247,4 +247,9 @@ test("each platform on the page names an entry source behind it, so the app can 
   const rows = [row("2026-12-08", "Harbour Lights", 60), row("2026-12-08", "Moss Garden", null, "handheld"), row("2026-01-02", "Night Ferry", 30, "console")];
   assert.deepEqual(buildGames(rows, "month", TODAY, { nameOf }).platform_sources, { Steam: "steam", Handheld: "handheld" }, "only the period's platforms");
   assert.deepEqual(gameDetail(rows, "Moss Garden", TODAY, nameOf)!.platform_sources, { Handheld: "handheld" });
+});
+
+test("periodId keeps only the fixed periods and years", () => {
+  for (const id of ["week", "month", "year", "all", "2024"]) assert.equal(periodId(id), id);
+  for (const id of ["", "game:abc", "evt_123", "20245", "Month", null, undefined]) assert.equal(periodId(id), null);
 });
