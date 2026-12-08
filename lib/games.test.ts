@@ -216,6 +216,8 @@ test("since: only where part of what's on show has no data, from a platform whos
 
   const year = buildGames(rows, "year", TODAY, { nameOf, fresh });
   assert.equal(year.since, "2026-03-10", "this year, the history starts in March");
+  assert.equal(year.span_days, 275, "its days count from there");
+  assert.ok(year.top_games.every((g) => g.title === "Moss Garden" || !g.since), "a game on a platform that starts with the history isn't \"since\": the page already says it");
   assert.equal(year.top_games.find((g) => g.title === "Moss Garden")?.since, "2026-11-02");
   const month = buildGames(rows, "month", TODAY, { nameOf, fresh });
   assert.equal(month.since, undefined, "December is all covered");

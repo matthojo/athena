@@ -123,7 +123,7 @@ export interface GamesData {
   timed: boolean;
   /** Days with a game. */
   days: number;
-  /** Days in the period so far (null for all time). */
+  /** Days in the period so far, from where the history starts when that's later (null for all time). */
   span_days: number | null;
   /** The first day held, when the history starts after the period does (never for all time, which starts there). */
   since?: string;
@@ -465,7 +465,9 @@ export function buildGames(all: GameRow[], periodId: string | null | undefined, 
   const span = previousSpan(period);
   const prev = span && !(firstEver && firstEver > span.to) ? span : null;
   const starts = platformStarts(rows, nameOf, opts.fresh ?? startsFresh);
-  const viewStart = period.from ?? firstEver;
+  // Where the view's data starts: the period's first day, or the history's when that's later (the hero says "since" then).
+  const startsInside = !!(period.from && firstEver && firstEver > period.from && firstEver <= period.to);
+  const viewStart = startsInside ? firstEver : (period.from ?? firstEver);
   const since = (platforms: string[]) => sinceOf(platforms, starts, viewStart);
 
   const games = accumulate(here, nameOf);
@@ -475,7 +477,8 @@ export function buildGames(all: GameRow[], periodId: string | null | undefined, 
   const dayMap = new Map<string, GameRow[]>();
   for (const r of here) dayMap.set(r.date, [...(dayMap.get(r.date) ?? []), r]);
   const timedDays = [...dayMap.values()].filter((rs) => rs.some((r) => (r.minutes ?? 0) > 0)).length;
-  const spanDays = period.from ? daysBetween(period.from, period.to) + 1 : null;
+  // Counted from where the history starts, when that's inside the period: days before it have nothing to count.
+  const spanDays = period.from ? daysBetween(startsInside ? firstEver! : period.from, period.to) + 1 : null;
   // Weeks so far: the period's days (from the first game, for all time) over seven, at least one.
   const weeks = period.kind === "week" ? null : Math.max(1, ((spanDays ?? (firstEver ? daysBetween(firstEver, today) + 1 : 7)) as number) / 7);
   const before = prev ? rows.filter((r) => inSpan(r.date, prev.from, prev.to)) : [];
@@ -490,7 +493,7 @@ export function buildGames(all: GameRow[], periodId: string | null | undefined, 
     timed,
     days: dayMap.size,
     span_days: spanDays,
-    ...(period.from && firstEver && firstEver > period.from ? { since: firstEver } : {}),
+    ...(startsInside ? { since: firstEver! } : {}),
     games: games.size,
     untimed_games: [...games.values()].filter((g) => !g.timed).length,
     per_day: timedDays ? minutes / timedDays : 0,

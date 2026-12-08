@@ -138,7 +138,7 @@ function bigTime(g: GamesData): HTMLElement[] {
 }
 
 /** An average, to the nearest five minutes: it's "about", so it shouldn't look exact. */
-const roughly = (minutes: number) => duration(Math.max(5, Math.round(minutes / 5) * 5));
+const roughly = (minutes: number) => duration(Math.max(5, Math.round(minutes / 5) * 5)).replace(" ", "\u00a0");
 
 function heroLine(g: GamesData): string {
   if (!g.days) {
@@ -412,7 +412,7 @@ function gameBody(d: GameDetail, today: string): HTMLElement {
     h(
       "div",
       { class: "ga-sheet__words" },
-      h("p", { class: "ga-sheet__big" }, timed ? duration(d.minutes) : `Played on ${days(d.days)}`, d.since ? h("span", { class: "ga-sheet__since" }, ` ${sinceWords(d.since)}`) : null),
+      h("p", { class: "ga-sheet__big" }, timed ? duration(d.minutes) : `Played on ${days(d.days)}`, ...(d.since ? [" ", h("span", { class: "ga-sheet__since" }, sinceWords(d.since))] : [])),
       h("p", { class: "ga-sheet__meta" }, [timed ? `On ${days(d.days)}` : "No time recorded", d.platforms.map((p) => p.name).join(" and ")].filter(Boolean).join(" · "))
     ),
     h(

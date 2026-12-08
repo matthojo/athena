@@ -670,7 +670,12 @@
   gap: var(--space-3xs);
 }
 
+/* The figure, then what it covers; on a narrow sheet "since October 2026" moves down as one piece. */
 .ga-sheet__big {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.35em;
   margin: 0;
   font-size: var(--text-heading);
   font-weight: var(--weight-semibold);
@@ -679,6 +684,7 @@
 
 /* "since October 2026": what the figure covers, quieter than the figure. */
 .ga-sheet__since {
+  white-space: nowrap;
   color: var(--ink-2);
   font-size: var(--text-ui);
   font-weight: var(--weight-medium);
