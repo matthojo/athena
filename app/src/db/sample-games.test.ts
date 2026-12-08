@@ -20,6 +20,7 @@ test("every period has play, on several platforms, and a game with no time count
   // Two years of play: the switch offers the earlier year, and it's a whole year by month.
   assert.ok(year.periods.some((p) => p.id === "2025"));
   const past = await sampleGames("2025");
-  assert.ok(past.period.kind === "past" && past.days > 0 && past.timeline.points.length === 12 && past.previous);
+  assert.ok(past.period.kind === "past" && past.days > 0 && past.timeline.points.length === 12);
+  assert.equal(past.previous, undefined, "the sample starts partway through 2024: no part-year comparison");
   setSampleGamesToday(null);
 });

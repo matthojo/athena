@@ -117,7 +117,7 @@ export interface GamesData {
   per_day: number;
   /** Minutes in an average week of the period (null for a week). */
   per_week: number | null;
-  /** The same span before (last week to the same weekday, last month to the same day, last year to the same date). None for all time. */
+  /** The same span before (last week to the same weekday, last month to the same day, last year to the same date, the year before an earlier year). None for all time, or when the history starts partway through that span. */
   previous?: { label: string; minutes: number; days: number; change: number | null };
   top_games: GameStat[];
   platforms: PlatformStat[];
@@ -249,8 +249,11 @@ export function timelineTakeaway(t: Omit<GamesTimeline, "takeaway">, p: GamesPer
   if (!played.length) return "";
   const best = played.reduce((b, x) => (size(x) > size(b) ? x : b), played[0]);
   // Within a week the weekday says it; within one year the month does.
-  const name = t.unit === "day" ? (p.kind === "week" ? weekday(best.from) : `${weekday(best.from)} ${shortDay(best.from)}`) : t.unit === "month" && p.kind !== "all" ? monthWord(best.from) : bucketLabel(t.unit, best.from, true);
-  if (played.length === 1) return t.unit === "day" ? `You only played on ${name}.` : `You only played in ${name}.`;
+  // A week or month runs to today: the last two days are "today" and "yesterday".
+  const running = p.kind === "week" || p.kind === "month";
+  const near = running && t.unit === "day" ? (best.from === p.to ? "today" : best.from === addDays(p.to, -1) ? "yesterday" : null) : null;
+  const name = near ?? (t.unit === "day" ? (p.kind === "week" ? weekday(best.from) : `${weekday(best.from)} ${shortDay(best.from)}`) : t.unit === "month" && p.kind !== "all" ? monthWord(best.from) : bucketLabel(t.unit, best.from, true));
+  if (played.length === 1) return t.unit === "day" ? `You only played ${near ?? `on ${name}`}.` : `You only played in ${name}.`;
   if (!timed) return t.unit === "day" ? `You played on ${n(played.length)} days.` : `You played most often in ${name}, on ${n(best.days)} days.`;
   if (t.unit === "day") return `Your longest day was ${name}, at ${duration(best.minutes)}.`;
   return `${name} was your biggest ${t.unit}, at ${duration(best.minutes)}.`;
@@ -374,8 +377,11 @@ export function buildGames(all: GameRow[], periodId: string | null | undefined, 
   const period = resolvePeriod(periodId, today);
   const rows = all.filter((r) => r.date <= today && titled(r));
   const here = rows.filter((r) => inSpan(r.date, period.from, period.to));
-  const prev = previousSpan(period);
   const seen = firstLast(rows);
+  const firstEver = rows.reduce<string | null>((m, r) => (!m || r.date < m ? r.date : m), null);
+  // Only a like-for-like span: none when the history starts partway through it (a source connected last spring).
+  const span = previousSpan(period);
+  const prev = span && firstEver && firstEver <= span.from ? span : null;
 
   const games = accumulate(here, nameOf);
   const ranked = [...games.entries()].map(([k, g]) => ({ k, g, minutes: g.minutes, days: g.days.size, title: g.title })).sort(byTime);
@@ -385,7 +391,6 @@ export function buildGames(all: GameRow[], periodId: string | null | undefined, 
   for (const r of here) dayMap.set(r.date, [...(dayMap.get(r.date) ?? []), r]);
   const timedDays = [...dayMap.values()].filter((rs) => rs.some((r) => (r.minutes ?? 0) > 0)).length;
   const spanDays = period.from ? daysBetween(period.from, period.to) + 1 : null;
-  const firstEver = rows.reduce<string | null>((m, r) => (!m || r.date < m ? r.date : m), null);
   // Weeks so far: the period's days (from the first game, for all time) over seven, at least one.
   const weeks = period.kind === "week" ? null : Math.max(1, ((spanDays ?? (firstEver ? daysBetween(firstEver, today) + 1 : 7)) as number) / 7);
   const before = prev ? rows.filter((r) => inSpan(r.date, prev.from, prev.to)) : [];

@@ -121,6 +121,7 @@ import { SAMPLE_PLAN_REQUEST, SAMPLE_ROUTINE_REQUEST, samplePlan, sampleRoutineC
 import type { AnswerReply, AnswerSource, RelatedItem } from "#lib/answer-text";
 import { lineupCard } from "../team/lineup-card";
 import { askFlowCard, FLOW_WORDS, sampleFlowReply } from "../components/ask-flow-card";
+import { isGamesQuestion } from "../components/ask-games-sample";
 import { draftLineup } from "../db/assignments";
 import type { AskConfirmCard, AskPlan, AskFile, AskStep, AskThread, WatchPick, AssistantChange, AssistantReply, AssistantTurn, EntityKind, Note, RecallHit, RecallKind, SavedAskMessage } from "../types";
 import { pageHead } from "../components/page-head";
@@ -1494,6 +1495,7 @@ function sampleNext(q: string): string[] {
   if (/\bpric|\belena\b/i.test(q)) return ["When is the renewal?", "What did Priya say about it?", "Remind me before the call"];
   if (/\b(fl(?:y|ew|ights?)|trip|lisbon)\b/i.test(q)) return ["Where did I stay?", "When do I fly back?"];
   if (/\bsleep|slept\b/i.test(q)) return ["What makes it worse?", "Show last week's sleep"];
+  if (isGamesQuestion(q)) return ["What did I play most this year?", "When did I last play Saltwind?"];
   return ["Tell me more", "What else happened that week?"];
 }
 

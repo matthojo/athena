@@ -60,12 +60,12 @@ const weekdayShort = (d: string) => noon(d).toLocaleDateString(ownerLocale(), { 
 const andList = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
 
-/** "Mon 9 Nov", or "Today" / "Yesterday". */
-function when(date: string, today: string): string {
+/** "Mon 9 Nov", or "Today" / "Yesterday"; the year only when it isn't `year` (this one, or the earlier year on show). */
+function when(date: string, today: string, year = today.slice(0, 4)): string {
   const diff = Math.round((noon(today).getTime() - noon(date).getTime()) / 86_400_000);
   if (diff === 0) return "Today";
   if (diff === 1) return "Yesterday";
-  return `${weekdayShort(date)} ${dayMonth(date, date.slice(0, 4) !== today.slice(0, 4))}`;
+  return `${weekdayShort(date)} ${dayMonth(date, date.slice(0, 4) !== year)}`;
 }
 
 /** A game's time, or its days when no time was given. */
@@ -165,7 +165,8 @@ function featureCard(g: GamesData, open: (title: string) => void): HTMLElement |
   const top = g.top_games[0];
   if (!top) return null;
   const share = g.games > 1 && g.timed && top.timed && g.minutes ? pct(top.minutes, g.minutes) : 0;
-  const last = when(top.last, g.today);
+  // On an earlier year's page the last day may be in another year: say which.
+  const last = g.period.kind === "past" ? dayMonth(top.last, true) : when(top.last, g.today);
   const meta = [top.platforms.join(" and "), g.timed && top.timed && top.days > 1 ? `on ${days(top.days)}` : null, `last played ${/^(Today|Yesterday)$/.test(last) ? last.toLowerCase() : last}`].filter(Boolean).join(" · ");
   const b = h(
     "button",
@@ -341,7 +342,7 @@ function platformsCard(g: GamesData): HTMLElement | null {
 
 const SHORT_DAYS = 7;
 
-function recentRow(d: GamesDay, today: string): HTMLElement {
+function recentRow(d: GamesDay, today: string, year: string): HTMLElement {
   const more = d.count - d.games.length;
   const who = `${andList(d.games)}${more > 0 ? ` and ${num(more)} more` : ""}`;
   return h(
@@ -351,7 +352,7 @@ function recentRow(d: GamesDay, today: string): HTMLElement {
       "a",
       { class: "ga-day", href: dayHref(d.date) },
       cover(d.art, d.games[0] ?? "", "ga-day__art"),
-      h("span", { class: "ga-day__body" }, h("span", { class: "ga-day__when" }, when(d.date, today)), h("span", { class: "ga-day__who" }, who)),
+      h("span", { class: "ga-day__body" }, h("span", { class: "ga-day__when" }, when(d.date, today, year)), h("span", { class: "ga-day__who" }, who)),
       h("span", { class: "ga-day__time" }, d.timed && d.minutes ? duration(d.minutes) : ""),
       ico(icons.chevronRight, "ga-ico ga-day__go")
     )
@@ -361,7 +362,9 @@ function recentRow(d: GamesDay, today: string): HTMLElement {
 function recentCard(g: GamesData): HTMLElement | null {
   if (!g.recent.length) return null;
   const list = h("ul", { class: "ga-days", role: "list" });
-  const rows = g.recent.map((d) => recentRow(d, g.today));
+  // An earlier year's heading names the year, so its rows don't repeat it.
+  const year = g.period.kind === "past" ? g.period.label : g.today.slice(0, 4);
+  const rows = g.recent.map((d) => recentRow(d, g.today, year));
   list.append(...rows.slice(0, SHORT_DAYS));
   const out: HTMLElement[] = [list];
   if (rows.length > SHORT_DAYS) {

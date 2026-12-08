@@ -7,7 +7,7 @@
  */
 import type { AnswerReply, AnswerSource } from "#lib/answer-text";
 import { changeWord } from "#lib/house-trends";
-import { duration } from "#lib/games";
+import { addDays, duration } from "#lib/games";
 import { dateFormat } from "#lib/region";
 import { sampleGames } from "../db/sample-games";
 
@@ -41,18 +41,21 @@ export async function sampleGamesAnswer(question: string): Promise<AnswerReply> 
   const top = g.top_games[0];
   const daysWord = `${g.days} ${g.days === 1 ? "day" : "days"}`;
   const parts = [`You've played for ${duration(g.minutes)} ${span}, on ${daysWord} [1].`];
-  if (top) parts.push(`${top.title} took the most time, ${duration(top.minutes)}${g.games > 1 ? ` of your ${g.games} games` : ""}.`);
+  if (top && g.games > 1) parts.push(`You played ${top.title} most, for ${duration(top.minutes)}.`);
   const prev = g.previous;
   if (prev?.change !== null && prev?.change !== undefined && prev.minutes) {
+    // Against the same days before: at this point last month, last week or last year.
+    const then = period === "month" ? `at this point in ${prev.label}` : period === "week" ? "at this point last week" : period === "year" ? "at this point last year" : prev.label;
     const word = changeWord(prev.change);
-    parts.push(word === "About the same" ? `That's about the same as ${prev.label}.` : `That's ${word.toLowerCase()} than ${prev.label}.`);
+    parts.push(word === "About the same" ? `That's about the same as ${then}.` : `That's ${word.toLowerCase()} than ${then}.`);
   }
   // The longest day, cited as that Day.
   const best = g.timeline.unit === "day" ? g.timeline.points.reduce<(typeof g.timeline.points)[number] | null>((b, p) => (!p.ahead && p.minutes > (b?.minutes ?? 0) ? p : b), null) : null;
   const sources = [page];
   if (best) {
     const when = DAY().format(Date.parse(`${best.from}T12:00:00Z`));
-    parts.push(`Your longest day was ${when}, at ${duration(best.minutes)} [2].`);
+    const said = best.from === g.today ? "today" : best.from === addDays(g.today, -1) ? "yesterday" : when;
+    parts.push(`Your longest day was ${said}, at ${duration(best.minutes)} [2].`);
     sources.push({ n: 2, kind: "day", id: best.from, url: null, title: when, date: best.from, account: null });
   }
   return { text: parts.join(" "), sources, related: [], searched: "Searched your games", skipped: [], found: true, flagged: false };

@@ -39,7 +39,9 @@ test("an earlier year: the switch lists years with play, the whole year by month
   assert.equal(g.minutes, 165);
   assert.equal(g.days, 3);
   assert.equal(g.span_days, 365);
-  assert.deepEqual(g.previous, { label: "2024", minutes: 60, days: 1, change: 1.75 });
+  assert.equal(g.previous, undefined, "the history starts in June 2024: a part year isn't compared");
+  const longer = buildGames([row("2023-11-01", "Harbour Lights", 5), ...rows], "2025", TODAY, { nameOf });
+  assert.deepEqual(longer.previous, { label: "2024", minutes: 60, days: 1, change: 1.75 });
   assert.equal(g.timeline.unit, "month");
   assert.equal(g.timeline.points.length, 12);
   assert.ok(g.timeline.points.every((p) => !p.ahead), "a finished year has nothing still to come");
@@ -66,7 +68,7 @@ test("games ranked by time, names matched without case, platforms from the sourc
     row("2026-12-08", "Tidebreaker", 100, "console"),
     row("2026-12-09", "Paper Kingdoms", null, "handheld"), // no minutes: played, not zero
     row("2026-12-09", "Paper Kingdoms", null, "handheld"),
-    row("2026-12-01", "Lumen Drift", 50), // last week, before Wednesday: in the span before
+    row("2026-11-30", "Lumen Drift", 50), // last week, before Wednesday: in the span before
     row("2026-12-04", "Lumen Drift", 500), // last week, after Wednesday: not
     row("2026-12-10", "Tomorrow", 60), // after today: ignored
     row("2026-12-08", null, 40), // no title: ignored
@@ -87,7 +89,7 @@ test("games ranked by time, names matched without case, platforms from the sourc
     ]
   );
   assert.deepEqual(g.top_games[0].art, art);
-  assert.equal(g.top_games[0].first, "2026-12-01", "first played over everything held");
+  assert.equal(g.top_games[0].first, "2026-11-30", "first played over everything held");
   assert.deepEqual(g.previous, { label: "last week", minutes: 50, days: 1, change: 3.4 });
   assert.deepEqual(
     g.platforms.map((p) => [p.name, p.minutes, p.days, p.games]),
@@ -119,7 +121,11 @@ test("the week's timeline: seven days, the ones to come empty; the takeaway name
     g.timeline.points.map((p) => [p.minutes, p.days, !!p.ahead]),
     [[30, 1, false], [95, 1, false], [0, 1, false], [0, 0, true], [0, 0, true], [0, 0, true], [0, 0, true]]
   );
-  assert.equal(g.timeline.takeaway, "Your longest day was Tuesday, at 1h 35m.");
+  assert.equal(g.timeline.takeaway, "Your longest day was yesterday, at 1h 35m.");
+  // Further back, the weekday; in a month, the weekday and date.
+  assert.equal(buildGames([row("2026-12-07", "A", 95), row("2026-12-09", "B", 30)], "week", TODAY, { nameOf }).timeline.takeaway, "Your longest day was Monday, at 1h 35m.");
+  assert.equal(buildGames([row("2026-12-02", "A", 95), row("2026-12-09", "B", 30)], "month", TODAY, { nameOf }).timeline.takeaway, "Your longest day was Wednesday 2 Dec, at 1h 35m.");
+  assert.equal(buildGames([row("2026-12-09", "B", 30)], "week", TODAY, { nameOf }).timeline.takeaway, "You only played today.");
 });
 
 test("a year runs January to December by month; all time past three years goes by year", () => {
@@ -143,7 +149,7 @@ test("nothing timed: counted by days, never as zero time", () => {
   assert.equal(g.minutes, 0);
   assert.equal(g.days, 2);
   assert.equal(g.per_day, 0);
-  assert.equal(g.previous?.change, null);
+  assert.equal(g.previous, undefined, "the history starts this week: nothing like-for-like to compare");
   assert.equal(g.timeline.takeaway, "You played on 2 days.");
 });
 
