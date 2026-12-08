@@ -37,7 +37,9 @@ import { habitShortcutPanel } from "./habit-shortcut";
 import { fileImportsGroup, sampleImportsGroup } from "../views/connect";
 import { healthShortcutPanel, iphoneSection } from "./health-shortcut";
 import { healthTime, markSourcesStale, sourcesStatus } from "./status";
-import { plural } from "../lib/format";
+import { inDays, plural } from "../lib/format";
+import { signInStanding } from "#lib/sources/app-sign-in";
+import { deviceZone, localToday } from "../lib/time";
 import { fetchConnectors, fetchRunItems, fetchRuns, isSampleMode } from "../db/api";
 import { SAMPLE_ACCOUNTS } from "../db/item-accounts";
 import { whatCameFrom } from "./provenance";
@@ -45,7 +47,7 @@ import { errorText, RECIPE_ICON } from "../lib/connectors-ui";
 import { collectionTitle, quietDays, whenPhrase, type RunLike } from "../lib/collection-words";
 import { agoShort, publishSources, type Problem, type SourcesHealth } from "../lib/sources-health";
 import { CONNECTOR_CATEGORIES, CONNECTOR_PRESETS, isCustomServer, presetFor, RECIPES } from "#lib/connector-presets";
-import { takeSourcesAsk } from "../lib/sources-ask";
+import { takeAccountAsk, takeSourcesAsk } from "../lib/sources-ask";
 import { fileAccount } from "#lib/sources/types";
 import { sourceOf } from "./account-panels";
 import { IPHONE_SECTION, SOURCES_SECTION, type ConnectorSection } from "../lib/settings-sections";
@@ -133,9 +135,10 @@ const ACCOUNT_WORD: Record<string, string> = {
   key: "Key stopped working",
   settings: "Can't get access",
   down: "Isn't answering",
+  again: "Sign-in ended",
 };
 
-type Tone = "good" | "warn" | "muted" | "running";
+type Tone = "good" | "warn" | "muted" | "running" | "soon";
 
 /** A status word with a dot. Never colour alone: the word is always there. */
 function statusWord(tone: Tone, text: string): HTMLElement {
@@ -255,10 +258,15 @@ function sourcesSection(opts: { connected: string | null }): { el: HTMLElement; 
     sheets.push(entry);
   }
 
-  /** #/settings/sources?add=travel (Leave by's link, app/src/lib/sources-ask.ts): the directory, at that group, once. */
+  /**
+   * #/settings/sources?add=travel (Leave by's link, app/src/lib/sources-ask.ts): the directory, at that group, once.
+   * #/settings/sources?account=<id> (an App sign-in reminder): that account's own page, once.
+   */
   function openAskedGroup() {
     const group = takeSourcesAsk();
     if (group && CONNECTOR_CATEGORIES.some((c) => c.id === group)) addAccount(undefined, group);
+    const account = takeAccountAsk();
+    if (account && state?.connectors.some((c) => c.id === account)) open({ kind: "account", id: account });
   }
 
   function addAccount(recipe?: RecipeId, category?: string) {
@@ -496,6 +504,14 @@ function sourcesSection(opts: { connected: string | null }): { el: HTMLElement; 
   // A file account (Netflix) is import-only: nothing to start on a schedule.
   const recipeFor = (c: Connector): RecipeId | null => (c.provider === "custom" || fileAccount(sourceOf(c.provider)) || presetFor(c.provider).live ? null : presetFor(c.provider).recipes.find((r) => r !== "custom") ?? null);
 
+  /** App sign-in (lib/sources/app-sign-in.ts): in the last week, when it ends, in place of what it feeds. Not a problem: it still works. */
+  function signInEnding(c: Connector): HTMLElement | null {
+    if (c.auth_type !== "token" || !sourceOf(c.provider)?.appSignIn) return null;
+    const s = signInStanding(c.sign_in_ends, localToday(), deviceZone());
+    // The week: a quiet word with an amber dot. The day itself: amber, like anything else that needs you today.
+    return s.state === "ending" ? statusWord(s.days === 0 ? "warn" : "soon", `Sign-in ends ${inDays(s.days)}`) : null;
+  }
+
   function accountRow(c: Connector): HTMLElement {
     const s = state!;
     const feeds = s.collections.filter((col) => col.connector_ids.includes(c.id));
@@ -516,7 +532,7 @@ function sourcesSection(opts: { connected: string | null }): { el: HTMLElement; 
         "button",
         { class: "row src-row src-row--account", type: "button", "data-id": c.id },
         connectorLogo(c),
-        h("span", { class: "row__body" }, h("span", { class: "row__title" }, c.name), h("span", { class: "row__meta" }, meta)),
+        h("span", { class: "row__body" }, h("span", { class: "row__title" }, c.name), h("span", { class: "row__meta" }, (!problem && signInEnding(c)) || meta)),
         h("span", { class: "row__trail" }, problem ? statusWord(problem.kind === "down" ? "muted" : "warn", problem.kind === "key" && presetFor(c.provider).username ? "New password needed" : (ACCOUNT_WORD[problem.kind] ?? "Needs you")) : null, useIt ? h("span", { class: "src-use-gap" }) : null, chevron())
       ),
       useIt

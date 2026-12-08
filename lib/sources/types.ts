@@ -216,7 +216,7 @@ export interface GuideStep {
  * sign-in it's swapped for. The account is stored as auth_type "token".
  */
 export interface AppSignInMeta {
-  /** How long a sign-in usually lasts, in days, when the service ends it. Athena reminds the owner a week before. */
+  /** How long a sign-in usually lasts, in days, when the service ends it. Athena reminds the owner a week before, and on the day. */
   lastsDays?: number;
   /** One sentence on what the owner takes on: the service can change this without notice. */
   owner: string;

@@ -93,7 +93,7 @@ export function sourceSwitches(m: SourceManifest): SourceSwitch[] {
   }
   for (const n of m.notifications ?? []) out.push({ id: `source:${key}:${n.id}`, name: n.name, meta: n.meta, default: n.default ?? true });
   // App sign-in (lib/sources/app-sign-in.ts): a reminder before the sign-in runs out (sign-in.ts).
-  if (m.appSignIn) out.push({ id: `source:${key}:sign_in`, name: "Sign-in reminders", meta: "A week before you need to sign in again.", default: true });
+  if (m.appSignIn) out.push({ id: `source:${key}:sign_in`, name: "Sign-in reminders", meta: "A week before your sign-in ends, and on the day.", default: true });
   return out;
 }
 
