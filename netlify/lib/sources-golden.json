@@ -1602,6 +1602,50 @@
    "help": "Put your profile address in URL. For Token, get a key at steamcommunity.com/dev/apikey (any domain name works). Steam shows nothing for a private profile, even to your own key, so set Game details to Public in your Steam privacy settings."
   },
   {
+   "id": "nintendo-switch",
+   "label": "Nintendo Switch",
+   "tagline": "What you played, and for how long",
+   "icon": "game",
+   "category": "entertainment",
+   "url": "https://app.lp1.znma.srv.nintendo.net",
+   "auth": "token",
+   "scope": "",
+   "readTools": [
+    "recently_played",
+    "played_games"
+   ],
+   "recipes": [
+    "life-log",
+    "plays-watches",
+    "custom"
+   ],
+   "help": "Athena reads how long each game was played each day, from Nintendo Switch Parental Controls. Set up Parental Controls and link your console first: without it, Nintendo keeps no daily play time. Athena never changes your settings, and never reads friends or messages. Nintendo can change how this works without notice.",
+   "appSignIn": {
+    "owner": "Nintendo can change how this works without notice. If it does, reading stops until Athena is updated.",
+    "paste": "Link",
+    "steps": [
+     {
+      "title": "Link your console to Parental Controls",
+      "sub": "Nintendo only keeps daily play time for a console linked in its Parental Controls app. Already done? Skip this.",
+      "open": "https://www.nintendo.com/switch/parental-controls/"
+     },
+     {
+      "title": "Sign in to your Nintendo Account",
+      "sub": "Use the account you set up Parental Controls with.",
+      "open": "https://accounts.nintendo.com/connect/1.0.0/authorize?state=wIlfvMXpBeMazmTeEZoabRCubtlQiOAcJKzWChHCgjyYIyHibI&redirect_uri=npf54789befb391a838%3A%2F%2Fauth&client_id=54789befb391a838&scope=openid+user+moonUser%3Aadministration+moonOwnedDevice%3Aadministration+moonParentalControlSetting+moonDailySummary+moonMonthlySummary&response_type=session_token_code&session_token_code_challenge=J8eSrpwIWCR_JyOoGCwc04NtW-7DHF729Gdczv87tcg&session_token_code_challenge_method=S256&theme=login_form"
+     },
+     {
+      "title": "Copy the link on “Select this person”",
+      "sub": "Don't tap it. Press and hold it on a phone, or right-click it on a computer, then choose Copy Link."
+     },
+     {
+      "title": "Paste the link here",
+      "fields": "key"
+     }
+    ]
+   }
+  },
+  {
    "id": "icloud-calendar",
    "label": "iCloud Calendar",
    "tagline": "Events, attendees and notes",
@@ -4355,6 +4399,32 @@
    ],
    "backfill": null,
    "recent": "steam"
+  },
+  {
+   "provider": "nintendo-switch",
+   "auth_type": "token",
+   "google_route": null,
+   "adapter": "nintendo-switch",
+   "directApi": true,
+   "tools": [
+    "recently_played",
+    "played_games"
+   ],
+   "backfill": null,
+   "recent": "nintendo-switch"
+  },
+  {
+   "provider": "nintendo-switch",
+   "auth_type": "token",
+   "google_route": "mcp",
+   "adapter": "nintendo-switch",
+   "directApi": true,
+   "tools": [
+    "recently_played",
+    "played_games"
+   ],
+   "backfill": null,
+   "recent": "nintendo-switch"
   },
   {
    "provider": "icloud-calendar",
