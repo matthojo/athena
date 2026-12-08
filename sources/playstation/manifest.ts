@@ -32,12 +32,12 @@ export default defineSource({
   help: "Sign in at playstation.com, open Sony's code page in the same browser, and paste the code it shows. Athena reads which PS4 and PS5 games you played and for how long, never trophies, friends or messages. Sony can change or stop this without notice.",
   appSignIn: {
     lastsDays: 60,
-    owner: "PlayStation has no way for other apps to read your play time, so Athena signs in the way the PlayStation App does. Sony can change or stop this without notice.",
+    owner: "Sony doesn't offer other apps a way to read your play time, so Athena signs in the way the PlayStation App does. Sony can change or stop this without notice.",
     paste: "Code",
     steps: [
-      { title: "Sign in at playstation.com", sub: "With the account you play on, in your phone or computer's browser.", open: "https://www.playstation.com/" },
-      { title: "Open Sony's code page", sub: "In the same browser. It shows a short line with “npsso” and a long code.", open: "https://ca.account.sony.com/api/v1/ssocookie" },
-      { title: "Copy the code and paste it here", sub: "The 64 letters and numbers in quotes. Copying the whole line works too. Treat it like a password.", fields: "key" },
+      { title: "Sign in at playstation.com", sub: "Use the account you play on.", open: "https://www.playstation.com/" },
+      { title: "Open Sony's code page", sub: "In the same browser. It shows “npsso” and a long code.", open: "https://ca.account.sony.com/api/v1/ssocookie" },
+      { title: "Copy the code and paste it here", sub: "The 64 letters and numbers in quotes, or the whole line. Treat the code like a password.", fields: "key" },
     ],
   },
 });
