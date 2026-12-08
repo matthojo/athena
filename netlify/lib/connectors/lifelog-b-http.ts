@@ -42,7 +42,9 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /**
  * A service refused, or couldn't be reached. `message` is for the owner.
  * `owner` means the owner has a step to take (sign in again, fix the key or
- * the address, make the profile public): the account shows needs_auth.
+ * the address, make the profile public): the account shows needs_auth, and
+ * its page shows `message` as written. `stock` marks Athena's own standard
+ * line, which the page words itself.
  */
 export class LifeApiError extends Error {
   constructor(
@@ -50,6 +52,7 @@ export class LifeApiError extends Error {
     readonly status: number,
     message: string,
     readonly owner = false,
+    readonly stock = false,
   ) {
     super(message);
     this.name = "LifeApiError";
@@ -61,11 +64,12 @@ export class LifeApiError extends Error {
 }
 
 /** What a failure means for the account, for one service's adapter. */
-export function lifeFailure(service: LifeService, error: unknown): { status: "needs_auth" | "error"; detail: string } | null {
+export function lifeFailure(service: LifeService, error: unknown): { status: "needs_auth" | "error"; detail: string; forOwner?: boolean } | null {
   if (!(error instanceof LifeApiError) || error.service !== service) return null;
   return {
     status: error.owner ? "needs_auth" : "error",
     detail: error.message,
+    ...(error.owner && !error.stock ? { forOwner: true } : {}),
   };
 }
 

@@ -9,6 +9,7 @@ import { addDays, zonedToInstant } from "../dates";
 import { lastsWords, signInStanding, inDays } from "../sources/app-sign-in";
 import { storageKeyOf } from "../sources/types";
 import { manifestOf } from "./registry";
+import { accountUrl } from "./urls";
 import type { Nudge, ProactiveInput } from "./types";
 import { dayMonth } from "./words";
 
@@ -47,7 +48,8 @@ export function signInSoon(input: Pick<ProactiveInput, "today" | "tz" | "signIns
       prompt: `How do I sign in to ${label} again?`,
       about: [],
       actions: [],
-      url: "#/settings/sources",
+      url: accountUrl(s.connector_id),
+      url_label: "Sign in again",
       expires_at: zonedToInstant(addDays(standing.day, 1), "00:00", input.tz).toISOString(),
     });
   }

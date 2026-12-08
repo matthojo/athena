@@ -21,6 +21,7 @@ import { checkConnector, deleteConnector, updateConnector } from "../db/api";
 import { checkTools, openEditAccount, openRenameAccount, signInWhere, startSignIn } from "./connector-forms";
 import { appSignInGuide, appSignInNote, appSignInOf, keyGuide, keyShape, setupBlock } from "./setup-steps";
 import { signInStanding } from "#lib/sources/app-sign-in";
+import { ownProblem, type AccountProblem } from "../lib/account-problem";
 import { calendarDate, inDays } from "../lib/format";
 import { deviceZone, localToday } from "../lib/time";
 import { openConnected, type ConnectedContext } from "./account-connected";
@@ -90,14 +91,7 @@ function permSelect(label: string, options: Array<[string, string, boolean?]>, v
 
 // ---------- Account ----------
 
-/** What's wrong with an account, worded for you, and the one thing that fixes it. */
-export interface AccountProblem {
-  kind: "finish" | "signin" | "permission" | "admin" | "secret" | "client" | "key" | "settings" | "down" | "fix" | "again";
-  title: string;
-  line: string;
-  /** The fix button's words; null when the fix is inline (a key or secret field) or there's nothing to press. */
-  button: string | null;
-}
+export type { AccountProblem };
 
 const CLIENT_SECRET_EXPIRED = /client secret has expired|secret keys? .*expired|AADSTS7000222/i;
 const CLIENT_REFUSED = /can't find an app with that client ID|refused Athena's app|only accepts accounts from its own organisation|invalid_client|unauthorized_client|AADSTS(7000215|700016|50194|700054)/i;
@@ -114,7 +108,9 @@ export function accountProblem(c: Connector, usedBy: string[] = []): AccountProb
   if (c.status === "pending") return { kind: "finish", title: `Finish connecting ${c.name}`, line: "Sign in so Athena can read it.", button: `Sign in to ${where}` };
   // App sign-in (lib/sources/app-sign-in.ts): the service ended it. Signing in again here keeps the account and its history.
   if (c.status === "needs_auth" && c.auth_type === "token" && appSignInOf(c.provider))
-    return { kind: "again", title: `Sign in to ${serviceLabel(c)} again`, line: `${serviceLabel(c)} ended Athena's sign-in. Everything it read is kept.${waiting}`, button: null };
+    return (
+      ownProblem(c, { where, waiting, appSignIn: true }) ?? { kind: "again", title: `Sign in to ${serviceLabel(c)} again`, line: `${serviceLabel(c)} ended Athena's sign-in. Everything it read is kept.${waiting}`, button: null }
+    );
   if (/IT admin/i.test(detail)) return { kind: "admin", title: "Needs your IT admin", line: `Your organisation has to approve Athena first. Ask your IT admin, then sign in again.`, button: `Sign in to ${where}` };
   if (CLIENT_SECRET_EXPIRED.test(detail)) return { kind: "secret", title: `Your ${where} secret expired`, line: `Make a new one and paste it here.${waiting}`, button: null };
   if (CLIENT_REFUSED.test(detail))
@@ -132,6 +128,9 @@ export function accountProblem(c: Connector, usedBy: string[] = []): AccountProb
     return { kind: "settings", title: `Athena can't read ${c.name}`, line: `${detail.replace(/under Edit/g, "in Sign-in settings")}${waiting}`, button: "Sign-in settings" };
   if (c.status === "needs_auth" && c.auth_type === "token" && /app-specific password/i.test(detail))
     return { kind: "key", title: "Apple turned down the password", line: `Make a new app-specific password and paste it here.${waiting}`, button: null };
+  // The source's own words on what you have to do (no profile yet, a parent's say-so): as written, with the usual fix.
+  const own = ownProblem(c, { where, waiting, appSignIn: false });
+  if (own) return own;
   if (c.status === "needs_auth" && c.auth_type === "token") return { kind: "key", title: `${c.name}'s key stopped working`, line: `Paste a new one.${waiting}`, button: null };
   if (c.status === "needs_auth" && c.oauth?.grant === "client_credentials") return { kind: "settings", title: `${c.name} can't get access`, line: "Check its client ID, secret and scope.", button: "Sign-in settings" };
   if (/HTTP 403|allow every permission|missing permission|permission/i.test(detail) && c.status === "needs_auth") {
@@ -917,7 +916,8 @@ export function accountDetail(c: Connector, ctx: DetailContext): DetailView {
         c.scope ? fact("Scope", h("span", { class: "prop__mono" }, c.scope.replace(/https:\/\/www\.googleapis\.com\/auth\//g, ""))) : null,
         fact("Added", relativeTime(c.created_at)),
         c.tools_checked_at ? fact("Last checked", relativeTime(c.tools_checked_at)) : null,
-        c.status_detail && problem ? fact("Last message", h("span", { class: "prop__mono" }, c.status_detail)) : null
+        // The source's own words are already the problem's line.
+        c.status_detail && problem && !c.detail_for_owner ? fact("Last message", h("span", { class: "prop__mono" }, c.status_detail)) : null
       ),
       settingsBtn ? h("div", { class: "acct-fold__row" }, settingsBtn) : null
     )

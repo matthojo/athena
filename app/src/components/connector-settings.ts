@@ -45,7 +45,7 @@ import { errorText, RECIPE_ICON } from "../lib/connectors-ui";
 import { collectionTitle, quietDays, whenPhrase, type RunLike } from "../lib/collection-words";
 import { agoShort, publishSources, type Problem, type SourcesHealth } from "../lib/sources-health";
 import { CONNECTOR_CATEGORIES, CONNECTOR_PRESETS, isCustomServer, presetFor, RECIPES } from "#lib/connector-presets";
-import { takeSourcesAsk } from "../lib/sources-ask";
+import { takeSourcesAccount, takeSourcesAsk } from "../lib/sources-ask";
 import { fileAccount } from "#lib/sources/types";
 import { sourceOf } from "./account-panels";
 import { IPHONE_SECTION, SOURCES_SECTION, type ConnectorSection } from "../lib/settings-sections";
@@ -259,6 +259,9 @@ function sourcesSection(opts: { connected: string | null }): { el: HTMLElement; 
   function openAskedGroup() {
     const group = takeSourcesAsk();
     if (group && CONNECTOR_CATEGORIES.some((c) => c.id === group)) addAccount(undefined, group);
+    // #/settings/sources?account=<id> (a sign-in reminder): that account's page, once.
+    const account = takeSourcesAccount();
+    if (account && state?.connectors.some((c) => c.id === account)) open({ kind: "account", id: account });
   }
 
   function addAccount(recipe?: RecipeId, category?: string) {

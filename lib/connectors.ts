@@ -91,6 +91,8 @@ export interface Connector {
   has_client_secret: boolean;
   /** App sign-in (lib/sources/app-sign-in.ts): when the sign-in runs out, if the service or its manifest says. */
   sign_in_ends?: string;
+  /** `status_detail` is the source's own sentence on what the owner has to do: the account's page shows it as written. */
+  detail_for_owner?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -272,6 +274,7 @@ function present(row: ConnectorRow): Connector {
   }
   return {
     ...rest,
+    ...ownerDetail(rest.status_detail),
     tools: withChanged(rest),
     ...openMailRules(mail_rules),
     has_token: !!secrets?.token,
@@ -279,6 +282,20 @@ function present(row: ConnectorRow): Connector {
     has_client_secret: !!secrets?.ownClient?.client_secret,
     ...appSignInEnds(secrets?.tokens),
   };
+}
+
+/**
+ * A source's own words for the owner (DirectAdapter.failure's `forOwner`) are stored with this mark in front, so
+ * the account's page can show them as written. No column of its own: the mark is taken off when the account is read.
+ */
+const FOR_OWNER = "[for owner] ";
+
+/** A status detail as stored: the source's own words keep their mark. */
+export const storedDetail = (detail: string, forOwner = false): string => (forOwner && detail ? `${FOR_OWNER}${detail}` : detail);
+
+/** A stored status detail as the account shows it. */
+export function ownerDetail(stored: string): Pick<Connector, "status_detail" | "detail_for_owner"> {
+  return stored?.startsWith(FOR_OWNER) ? { status_detail: stored.slice(FOR_OWNER.length), detail_for_owner: true } : { status_detail: stored };
 }
 
 /** An App sign-in's end (lib/sources/app-sign-in.ts), when it's known: a date, not a secret. */
@@ -563,8 +580,10 @@ export async function saveConnectorSecrets(id: string, secrets: ConnectorSecrets
   if (c) await writeSecrets(c, secrets);
 }
 
-export async function setConnectorStatus(id: string, status: ConnectorStatus, detail = ""): Promise<void> {
-  await q(`UPDATE connectors SET status = $2, status_detail = $3, updated_at = now() WHERE id = $1`, [id, status, detail.slice(0, 500)]);
+/** `forOwner`: the detail is the source's own sentence on what the owner has to do, shown as written. */
+export async function setConnectorStatus(id: string, status: ConnectorStatus, detail = "", forOwner = false): Promise<void> {
+  const stored = storedDetail(detail, forOwner);
+  await q(`UPDATE connectors SET status = $2, status_detail = $3, updated_at = now() WHERE id = $1`, [id, status, stored.slice(0, 500)]);
 }
 
 export async function markConnectorUsed(id: string): Promise<void> {

@@ -9,14 +9,14 @@ import type { SourceManifest } from "../sources/types";
 const tz = "Europe/London";
 const arcade = (ends: string): SignInInput => ({ connector_id: "acc-1", name: "Example Arcade", provider: "example-arcade", ends });
 
-test("a week before the end: one reminder under the source's own switch, opening Sources", () => {
+test("a week before the end: one reminder under the source's own switch, opening the account", () => {
   const [n, ...rest] = signInSoon({ today: "2026-12-07", tz, signIns: [arcade("2026-12-12T10:00:00Z")] });
   assert.equal(rest.length, 0);
   assert.equal(n.rule, "source:example_arcade:sign_in");
   assert.equal(n.key, "signin:acc-1:2026-12-12");
   assert.equal(n.title, "Your Example Arcade sign-in ends in 5 days");
   assert.match(n.body, /^Sign in again by 12 December so Athena keeps reading it\.$/);
-  assert.equal(n.url, "#/settings/sources");
+  assert.equal(n.url, "/#/settings/sources?account=acc-1");
   assert.equal(n.expires_at, "2026-12-13T00:00:00.000Z");
   assert.ok(n.why.some((l) => /keeps the account and everything it's read/.test(l)));
 });

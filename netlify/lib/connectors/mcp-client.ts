@@ -475,8 +475,9 @@ async function beginDirectSignIn(connector: Connector, secrets: ConnectorSecrets
   // OAuth 1.0 (TripIt): a request token first, kept sealed until the callback.
   if (direct.beginSignIn) {
     const begun = await direct.beginSignIn({ client, redirectUri: secrets.redirectUrl, state }).catch(async (error) => {
-      const detail = direct.failure(error)?.detail ?? "Couldn't start sign-in";
-      await setConnectorStatus(connector.id, "needs_auth", detail);
+      const f = direct.failure(error);
+      const detail = f?.detail ?? "Couldn't start sign-in";
+      await setConnectorStatus(connector.id, "needs_auth", detail, f?.forOwner);
       throw new AthenaInputError(detail);
     });
     secrets.codeVerifier = begun.verifier;
@@ -501,6 +502,12 @@ export async function finishSignIn(state: string, code: string): Promise<string>
       const scope = oauthScope(connector) || presetFor(connector.provider).scope;
       secrets.tokens = { ...(await direct.exchangeCode({ code, redirectUri: secrets.redirectUrl, verifier: secrets.codeVerifier, scope, client: secrets.ownClient })) };
     } catch (error) {
+      // The source's own words on what the owner has to do (a child account, no profile yet): kept as written.
+      const own = direct.failure(error);
+      if (own?.forOwner) {
+        await setConnectorStatus(id, "needs_auth", own.detail, true);
+        throw new AthenaInputError(own.detail);
+      }
       const message = describe(error);
       await setConnectorStatus(id, "error", `Sign-in failed: ${message}`);
       throw new AthenaInputError(`Sign-in failed: ${message}`);
@@ -637,7 +644,7 @@ export async function classifyFailure(connector: Connector, error: unknown): Pro
   // The providers' own APIs (direct.ts: Google, Microsoft) say exactly what's wrong.
   const known = directFailure(error);
   if (known) {
-    await setConnectorStatus(connector.id, known.status, known.detail);
+    await setConnectorStatus(connector.id, known.status, known.detail, known.forOwner);
     return known.status === "needs_auth" ? new ConnectorNeedsSignIn(connector.name) : new Error(`${connector.name}: ${known.detail}`);
   }
   const message = describe(error);

@@ -63,7 +63,7 @@ export async function runProactive(now: Date, tz: string, deps: ProactiveDeps): 
     // The day plan rides in the morning briefing (lib/proactive/briefing.ts): no push of its own.
     if (deps.canPush && n.rule !== "day_plan") {
       try {
-        await deps.send({ title: n.title, body: n.body, url: nudgeUrl(kept.id), tag: `nudge:${n.key}` });
+        await deps.send({ title: n.title, body: n.body, url: n.url ?? nudgeUrl(kept.id), tag: `nudge:${n.key}` });
         await markPushed(kept.id);
         pushed = true;
       } catch (error) {

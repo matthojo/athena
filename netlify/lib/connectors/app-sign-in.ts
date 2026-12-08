@@ -79,8 +79,9 @@ export class AppSignInSession {
     return t;
   }
 
+  /** The service ended the sign-in: in its own words when it gave some, else Athena's stock line. */
   private again(message: string): LifeApiError {
-    return new LifeApiError(this.service, 401, message || signInAgainText(this.label), true);
+    return new LifeApiError(this.service, 401, message || signInAgainText(this.label), true, !message);
   }
 
   /** An access token for a read: refreshed first when it's about to run out. */

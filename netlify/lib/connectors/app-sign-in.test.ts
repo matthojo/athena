@@ -159,6 +159,20 @@ test("when the service refuses the sign-in, the account needs the owner: Sign in
   assert.equal(asAppSignIn(stored.tokens)!.access_token, "a1");
 });
 
+test("when the service says why in its own words, the account's page shows them as written", async () => {
+  const { secrets } = await session();
+  const said = "This account has no Example Arcade profile yet. Make one on example.com, then sign in again.";
+  const s = new AppSignInSession("steam", "Example Arcade", { ...flow, refresh: async () => { throw new SignInAgain(said); } }, { id: "acc-1" }, secrets);
+  await assert.rejects(s.renew(), (e: unknown) => {
+    assert.deepEqual(lifeFailure("steam", e), { status: "needs_auth", detail: said, forOwner: true });
+    return true;
+  });
+});
+
+test("an error the owner needn't act on is never shown as their step", () => {
+  assert.deepEqual(lifeFailure("steam", new LifeApiError("steam", 503, "Example Arcade isn't answering")), { status: "error", detail: "Example Arcade isn't answering" });
+});
+
 test("no sign-in stored reads as Sign in again", async () => {
   const s = new AppSignInSession("steam", "Example Arcade", flow, { id: "acc-1" }, {});
   await assert.rejects(s.accessToken(), (e: unknown) => e instanceof LifeApiError && e.owner);
