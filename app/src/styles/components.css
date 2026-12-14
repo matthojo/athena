@@ -6604,6 +6604,11 @@ dialog.confirm::backdrop {
 
 /* ---------- Sheets: back button, step forms ---------- */
 
+/* A header button beside Close (the note sheet's Open full page): it sits with Close at the right. */
+.sheet__action {
+  margin-left: auto;
+}
+
 .sheet__lead {
   display: flex;
   align-items: center;

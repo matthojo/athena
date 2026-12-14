@@ -143,7 +143,7 @@ export async function fieldValues(body: string, ctx: FillContext, opts: { now?: 
         );
         break;
       }
-      case "open loops": {
+      case "open to-dos with them": {
         const lines: string[] = [];
         const sources: Cite[] = [];
         for (const p of people.slice(0, 4)) {

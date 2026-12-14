@@ -27,6 +27,7 @@ export const icons = {
   search: () => svg(base(`<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>`)),
   close: () => svg(base(`<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>`)),
   back: () => svg(base(`<path d="M14.5 5.5 8 12l6.5 6.5"/>`)),
+  expand: () => svg(base(`<path d="M14 4.5h5.5V10M19.5 4.5 13.5 10.5M10 19.5H4.5V14M4.5 19.5l6-6"/>`)),
   chevronDown: () => svg(base(`<path d="M6 9.5l6 6 6-6"/>`)),
   more: () =>
     svg(base(`<circle cx="6" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.3" fill="currentColor" stroke="none"/>`)),

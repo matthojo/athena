@@ -244,7 +244,7 @@ function sampleFill(body: string, input: FillInput): Filled {
       const solo = who.length === 1 ? who[0] : null;
       const facts = solo ? sampleFacts().filter((x) => x.subject_kind === "person" && x.subject_id === solo.id).slice(0, 5) : [];
       values[k] = solo && facts.length ? { lines: facts.map((x) => `${x.key.replace(/_/g, " ")}: ${x.value}`), sources: [{ label: solo.name, kind: "person", id: solo.id, detail: "saved details" }] } : null;
-    } else if (k === "open loops") {
+    } else if (k === "open to-dos with them") {
       const open = sampleCommitments().filter((c) => c.status === "open" && c.kind !== "decision" && who.some((p) => p.id === c.person_id));
       const words = (c: (typeof open)[number]) => (c.kind === "i_owe" ? `You owe ${c.person?.name}: ` : c.kind === "waiting_on" ? `Waiting on ${c.person?.name}: ` : "");
       values[k] = open.length ? { lines: open.map((c) => `[ ] ${words(c)}${c.title}`), sources: open.slice(0, 4).map((c) => ({ label: c.title, kind: "todo" as const, id: c.id })) } : null;
