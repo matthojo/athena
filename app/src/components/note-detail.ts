@@ -765,15 +765,33 @@ export function noteView(initial: Note | null, ctx: NoteViewContext): NoteView {
 export function openNoteSheet(note: Note | null, opts: { openLink: (kind: EntityKind, id: string) => void; seed?: string; seedTitle?: string; keepSeed?: boolean; folder?: string | null }): void {
   const desktop = window.matchMedia("(min-width: 1024px)").matches;
   let view: NoteView | null = null;
+  // On a computer Notes has a page for a note (its reading pane), so the sheet can hand the note over to it.
+  // A new note gets the button once it's been made. Phones open every note in a sheet, so they have none.
+  const expand = desktop
+    ? (h("button", { class: "icon-btn icon-btn--sm icon-btn--ghost sheet__action", type: "button", "aria-label": "Open full page", title: "Open full page", hidden: !note }, icons.expand()) as HTMLButtonElement)
+    : null;
   const sheet = openSheet({
     label: note ? noteParts(note).title : "New note",
     title: note ? undefined : "New note",
     body: h("div", {}),
     variant: !note && desktop ? "compose" : "tall",
     onClose: () => view?.destroy(),
+    actions: expand ? [expand] : [],
+  });
+  expand?.addEventListener("click", async () => {
+    if (!view) return;
+    expand.disabled = true;
+    // Saved first, so Notes opens what was just typed.
+    await view.settle();
+    const id = view.noteId();
+    sheet.close();
+    if (id) setTimeout(() => opts.openLink("note", id), 260);
   });
   view = noteView(note, {
     close: () => sheet.close(),
+    onCreated: () => {
+      if (expand) expand.hidden = false;
+    },
     openLink: (kind, id) => {
       // Following a link replaces this sheet rather than stacking sheets.
       sheet.close();

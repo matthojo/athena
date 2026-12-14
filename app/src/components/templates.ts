@@ -33,7 +33,7 @@ const iconFor = (t: NoteTemplate): IconName => templateIcon(t);
 /** Where a field's value comes from, grouped for the editor's palette. */
 const GROUPS: Array<{ label: string; keys: string[] }> = [
   { label: "Calendar", keys: ["meeting", "attendees", "agenda from email"] },
-  { label: "People", keys: ["person", "last time we spoke", "about them", "open loops"] },
+  { label: "People", keys: ["person", "last time we spoke", "about them", "open to-dos with them"] },
   { label: "Trips", keys: ["trip", "trip dates", "trip legs"] },
   { label: "Days and to-dos", keys: ["week", "this week's days", "this week's done to-dos", "open to-dos"] },
   { label: "Projects", keys: ["project", "project people", "open to-dos for project"] },

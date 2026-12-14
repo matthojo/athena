@@ -15,6 +15,8 @@ export interface SheetOptions {
   body: HTMLElement;
   variant?: "compose" | "tall";
   onClose?: () => void;
+  /** Buttons in the header, before Close (the note sheet's Open full page). */
+  actions?: HTMLElement[];
 }
 
 export interface SheetHandle {
@@ -75,7 +77,7 @@ export function openSheet(opts: SheetOptions): SheetHandle {
     "div",
     { class: "sheet__drag" },
     h("div", { class: "sheet__grip", "aria-hidden": "true" }),
-    h("div", { class: "sheet__head" }, h("div", { class: "sheet__lead" }, backBtn, titleEl), closeBtn)
+    h("div", { class: "sheet__head" }, h("div", { class: "sheet__lead" }, backBtn, titleEl), ...(opts.actions ?? []), closeBtn)
   );
   let onBack: (() => void) | null = null;
   backBtn.addEventListener("click", () => onBack?.());

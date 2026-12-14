@@ -35,7 +35,7 @@ export const FIELDS: FieldInfo[] = [
   { key: "person", source: "The person it's with, from People", needs: "person" },
   { key: "last time we spoke", source: "Your latest catch-up with them", needs: "person" },
   { key: "about them", source: "Details you've saved about them", needs: "person" },
-  { key: "open loops", source: "Open to-dos with them, both ways", needs: "person" },
+  { key: "open to-dos with them", source: "Open to-dos with them, both ways", needs: "person" },
   { key: "agenda from email", source: "An email about the meeting, from Email digest notes", needs: "meeting" },
   { key: "trip", source: "The trip's name, from Trips", needs: "trip" },
   { key: "trip dates", source: "The trip's dates, from Trips", needs: "trip" },
@@ -65,6 +65,9 @@ const ALIASES: Record<string, string> = {
   "this week": "this week's days",
   days: "this week's days",
   "open todos": "open to-dos",
+  "open todos with them": "open to-dos with them",
+  // The name it had before, so templates written with it still fill.
+  "open loops": "open to-dos with them",
   "open to-dos for the project": "open to-dos for project",
 };
 
@@ -251,8 +254,8 @@ export const STARTERS: StarterTemplate[] = [
 ## Last time
 {{last time we spoke}}
 
-## Open loops
-{{open loops}}
+## Open to-dos
+{{open to-dos with them}}
 
 ## Notes
 
@@ -277,8 +280,8 @@ export const STARTERS: StarterTemplate[] = [
 ## Worth remembering
 {{about them}}
 
-## Open loops
-{{open loops}}
+## Open to-dos
+{{open to-dos with them}}
 
 ## Their topics
 

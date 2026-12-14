@@ -14,6 +14,9 @@ test("fields are found once each, aliases and spacing normalised", () => {
   );
   assert.equal(fields[2].info, null);
   assert.equal(fieldKey("This week’s days"), "this week's days");
+  // A template written with the field's earlier name still fills it.
+  assert.equal(fieldKey("Open loops"), "open to-dos with them");
+  assert.equal(fieldKey("open todos"), "open to-dos");
 });
 
 test("a template asks for the context its fields need", () => {
